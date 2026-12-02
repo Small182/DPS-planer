@@ -32,7 +32,10 @@ const ResponsivePlanner=(()=>{
   $('mobileViewToggle').setAttribute('aria-pressed',String(isCompact()));
   $('mobileAgenda').hidden=!cal||!isCompact();
   $('touchTools').hidden=!cal||isCompact()||!(coarse.matches||lastPointer==='touch'||lastPointer==='pen');
-  $('touchDeps').setAttribute('aria-pressed',String(touchDeps));
+  const touchEffective=(state.dependencies===true)!==touchDeps;
+  $('touchDeps').setAttribute('aria-pressed',String(touchEffective));
+  $('touchDeps').title=touchEffective?'Залежності при перетягуванні: увімкнено':'Залежності при перетягуванні: вимкнено';
+  $('touchDeps').setAttribute('aria-label',$('touchDeps').title);
   $('touchEdit').disabled=!selectedBlock||busy();
  }
  function render(){

@@ -1,6 +1,6 @@
 /* Shared civil-time calculations. Dates are calendar days; time values are Kyiv wall-clock minutes (no DST conversion). */
 globalThis.PlannerModel=(()=>{
- const names={aps:'APS',dps:'ДПС',transfer:'Трансфер',commercial:'Пром. серія',repair:'Ремонтні роботи',idle:'Простій'}, defaults=['aps','dps','transfer'], all=Object.keys(names), routeKinds=['aps','repair','idle'];
+ const names={aps:'APS',dps:'ДПС',transfer:'Трансфер',commercial:'Пром. серія',repair:'Ремонт/Монтажні роботи',idle:'Простій'}, defaults=['aps','dps','transfer'], all=Object.keys(names), routeKinds=['aps','repair','idle'];
  const processNames=['Підготовчі операції','Приготування','Витримка','Контроль','Фільтрація','Наповнення','Ліофілізація','Закатування','Перевірка герметичності'];
  const day=s=>Date.parse(s+'T00:00:00Z')/86400000, iso=n=>new Date(n*86400000).toISOString().slice(0,10);
  function kinds(v){if(v===undefined)return defaults.slice();if(!Array.isArray(v)||!v.length||v.some(k=>!all.includes(k))||new Set(v).size!==v.length)throw Error('Оберіть хоча б один допустимий тип блоку');return all.filter(k=>v.includes(k))}

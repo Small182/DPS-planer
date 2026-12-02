@@ -103,3 +103,35 @@ body.phone-layout.signed-in>main{padding:5px 7px max(5px,env(safe-area-inset-bot
 .phone-layout .summary-route-filter details{width:100%}
 .phone-layout #summaryRouteHint{margin:0}
 .phone-layout #touchTools small{display:none}
+
+/* Uniform touch toolbar dimensions; mouse/desktop layout remains unchanged. */
+body.touch-input:not(.phone-layout){--touch-control:40px}
+body.touch-input:not(.phone-layout) .toolbar button,
+body.touch-input:not(.phone-layout) .toolbar input:not([type=file]),
+body.touch-input:not(.phone-layout) .toolbar select,
+body.touch-input:not(.phone-layout) .account .icon-btn{
+ height:var(--touch-control);min-height:var(--touch-control);max-height:var(--touch-control);box-sizing:border-box;line-height:normal;font-size:13px
+}
+body.touch-input:not(.phone-layout) .toolbar .icon-btn,
+body.touch-input:not(.phone-layout) .account .icon-btn{
+ width:var(--touch-control);min-width:var(--touch-control);flex-basis:var(--touch-control);padding:0
+}
+body.touch-input:not(.phone-layout) .toolbar .view-tabs{height:var(--touch-control);padding:2px;gap:2px;box-sizing:border-box}
+body.touch-input:not(.phone-layout) .toolbar .view-tabs button{height:34px;min-height:34px;max-height:34px;padding:0 8px}
+body.touch-input:not(.phone-layout) .toolbar input[type=date]{width:138px;min-width:0;padding:0 6px;-webkit-appearance:none;appearance:none}
+body.touch-input:not(.phone-layout) .toolbar input[type=date]::-webkit-date-and-time-value{min-height:0;text-align:center;margin:0}
+body.touch-input:not(.phone-layout) .toolbar #search{width:130px;flex:0 1 130px}
+body.touch-input:not(.phone-layout) .toolbar #filter{width:170px;max-width:170px;min-width:90px;flex:0 1 170px;text-overflow:ellipsis}
+body.touch-input:not(.phone-layout) .toolbar #zoom{width:104px;max-width:104px}
+body.touch-input:not(.phone-layout) .toolbar #planSelect{max-width:180px;text-overflow:ellipsis}
+body.touch-input:not(.phone-layout) .toolbar{gap:4px}
+body.touch-input:not(.phone-layout) .toolbar-group{gap:4px;padding-right:4px;margin:0}
+body.touch-input:not(.phone-layout) .toolbar .period-toolbar{gap:4px;padding:0}
+body.touch-input:not(.phone-layout) .toolbar .period-toolbar label{font-size:12px;gap:4px}
+body.touch-input:not(.phone-layout) #touchTools{padding:0;gap:4px}
+body.touch-input:not(.phone-layout) #touchTools button{height:var(--touch-control);min-height:var(--touch-control);box-sizing:border-box}
+body.touch-input:not(.phone-layout) #touchTools small{display:none}
+body.touch-input:not(.phone-layout) #touchZoomIn,body.touch-input:not(.phone-layout) #touchZoomOut,body.touch-input:not(.phone-layout) #touchEdit,body.touch-input:not(.phone-layout) #touchDeps{width:var(--touch-control);min-width:var(--touch-control);padding:0;font-size:13px}
+body.touch-input:not(.phone-layout) #touchTools svg{width:20px;height:20px}
+body.touch-input:not(.phone-layout) .row[data-product-row] .left .mini,body.touch-input:not(.phone-layout) .row.route .mini{height:36px;min-height:36px;box-sizing:border-box;padding:0 5px}
+body.touch-input:not(.phone-layout) .row[data-product-row] .left .mini{width:36px}

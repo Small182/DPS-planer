@@ -11,8 +11,10 @@ globalThis.PlannerModel=(()=>{
  function at(m){return iso(Math.floor(m/1440))+'T'+time(m)}
  function advanced(e){return Array.isArray(e.operations)&&e.operations.length>0}
  function precise(e){return advanced(e)||e.timed===true}
- function bounds(e){const start=day(e.start)*1440+(precise(e)?clock(e.startTime):0),end=advanced(e)?start+total(e.operations):e.timed===true?start+e.durationMinutes:(day(e.end)+1)*1440;return {start,end}}
- function derive(e){const operations=steps(e.operations);if(!operations.length&&e.timed!==true)return {};const minutes=operations.length?total(operations):e.durationMinutes,start=day(e.start)*1440+clock(e.startTime),end=start+minutes;if(!Number.isSafeInteger(start)||!Number.isSafeInteger(minutes)||minutes<1||start<day('2020-01-01')*1440||end>(day('2099-12-31')+1)*1440)throw Error('Тривалість виходить за межі календаря');return {...(operations.length?{operations}:{timed:true,durationMinutes:minutes}),startTime:time(start),end:iso(Math.floor((end-1)/1440)),endAt:at(end)}}
+ function repetitions(e){if(e.kind==='repair'||e.kind==='idle')return 1;const n=e.count??1;if(!Number.isSafeInteger(n)||n<1||n>999)throw Error('Кількість серій / APS: від 1 до 999');return n}
+ function processDuration(e){return total(e.operations)*repetitions(e)}
+ function bounds(e){const start=day(e.start)*1440+(precise(e)?clock(e.startTime):0),end=advanced(e)?start+processDuration(e):e.timed===true?start+e.durationMinutes:(day(e.end)+1)*1440;return {start,end}}
+ function derive(e){const operations=steps(e.operations);if(!operations.length&&e.timed!==true)return {};const minutes=operations.length?total(operations)*repetitions(e):e.durationMinutes,start=day(e.start)*1440+clock(e.startTime),end=start+minutes;if(!Number.isSafeInteger(start)||!Number.isSafeInteger(minutes)||minutes<1||start<day('2020-01-01')*1440||end>(day('2099-12-31')+1)*1440)throw Error('Тривалість виходить за межі календаря');return {...(operations.length?{operations}:{timed:true,durationMinutes:minutes}),startTime:time(start),end:iso(Math.floor((end-1)/1440)),endAt:at(end)}}
  function timedFields(e,startMinute,endMinute){if(!Number.isSafeInteger(startMinute)||!Number.isSafeInteger(endMinute)||endMinute<=startMinute||startMinute<day('2020-01-01')*1440||endMinute>(day('2099-12-31')+1)*1440)throw Error('Залежності виходять за межі календаря або тривалість некоректна');const start=iso(Math.floor(startMinute/1440));if(advanced(e))return {start,...derive({...e,start,startTime:time(startMinute)})};if(startMinute%1440===0&&endMinute%1440===0&&!e.timed)return {start,end:iso(endMinute/1440-1)};return {start,...derive({start,startTime:time(startMinute),timed:true,durationMinutes:endMinute-startMinute})}}
  function shift(e,startMinute){const b=bounds(e);return timedFields(e,startMinute,startMinute+b.end-b.start)}
  const duration=m=>Math.floor(m/60)+' год '+String(m%60).padStart(2,'0')+' хв';
@@ -31,5 +33,5 @@ globalThis.PlannerModel=(()=>{
   let shifted=0;for(const b of after.events){if(edits.has(b.id))continue;const a=old.get(b.id),list=rules.get(routeOf(b,bRoutes));if(!a||!list?.length)continue;const start=bounds(a).start;let lo=0,hi=list.length;while(lo<hi){const mid=(lo+hi)>>1;if(list[mid].threshold<=start)lo=mid+1;else hi=mid}const delta=lo?list[lo-1].sum:0;if(delta){Object.assign(b,shift(b,start+delta));shifted++}}
   return shifted;
  }
- return {cascade,precise,timedFields,forms,formFields,formUnits,inferForm,inferCharacteristic,names,defaults,all,routeKinds,processNames,kinds,steps,clock,time,total,at,advanced,bounds,derive,shift,duration,label,day,iso};
+ return {cascade,repetitions,processDuration,precise,timedFields,forms,formFields,formUnits,inferForm,inferCharacteristic,names,defaults,all,routeKinds,processNames,kinds,steps,clock,time,total,at,advanced,bounds,derive,shift,duration,label,day,iso};
 })();

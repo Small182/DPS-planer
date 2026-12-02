@@ -280,8 +280,8 @@ function beginPointerDrag(e){
  drag={cascade:dependencyModifier(e),type:b?'block':row.dataset.routeRow?'route':'row',b:b||null,row,v:clone(v),x:e.clientX,y:e.clientY,scroll:board.scrollLeft,offsetX:e.clientX-rect.left,offsetY:e.clientY-rect.top,rect,pointer:e.pointerId,moved:false,mode:b?(M.precise(v)?'move':e.target.closest('.start')?'start':e.target.closest('.end')?'end':'move'):'reorder',s:b?M.bounds(v).start/1440:null,t:b?M.bounds(v).end/1440-1:null};
  if(e.pointerId>=0)(b||row).setPointerCapture(e.pointerId);return drag;
 }
-$('grid').addEventListener('pointerdown',e=>{if(e.button===0&&e.target.closest('.calendar-cursor-head')){e.preventDefault();cursorPointer=e.pointerId;$('grid').setPointerCapture(e.pointerId);return}if(e.pointerType!=='touch'&&e.pointerType!=='pen')beginPointerDrag(e)});
-$('grid').addEventListener('pointermove',e=>{if(cursorPointer===e.pointerId){e.preventDefault();cursorFromX(e.clientX)}});
+$('grid').addEventListener('pointerdown',e=>{if(pinchTouch)return;if(e.button===0&&e.target.closest('.calendar-cursor-head')){e.preventDefault();cursorPointer=e.pointerId;$('grid').setPointerCapture(e.pointerId);return}if(e.pointerType!=='touch'&&e.pointerType!=='pen')beginPointerDrag(e)});
+$('grid').addEventListener('pointermove',e=>{if(!pinchTouch&&cursorPointer===e.pointerId){e.preventDefault();cursorFromX(e.clientX)}});
 function finishCursor(e){if(cursorPointer!==e.pointerId)return;cursorPointer=null;if($('grid').hasPointerCapture(e.pointerId))$('grid').releasePointerCapture(e.pointerId);suppressClickUntil=Date.now()+350}
 $('grid').addEventListener('pointerup',finishCursor);$('grid').addEventListener('pointercancel',finishCursor);$('grid').addEventListener('lostpointercapture',finishCursor);
 $('grid').addEventListener('keydown',e=>{if(!e.target.closest('.calendar-cursor-head')||!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();const step=zoomMode(px)==='hours'?1/24:1;selectCalendarDate(snapCursor(dateCursor)+(e.key==='ArrowLeft'?-step:step)+1e-8)});
@@ -338,12 +338,43 @@ function endPointerDrag(e){
 $('grid').addEventListener('pointerup',e=>{if(e.pointerType!=='touch'&&e.pointerType!=='pen')endPointerDrag(e)});
 $('grid').addEventListener('pointercancel',e=>{if(e.pointerType!=='touch'&&e.pointerType!=='pen'){if(drag)finishDrag(drag);render()}});
 /* Touch events use cancelable touchmove, allowing normal scrolling until the hold threshold. */
-let heldTouch=null,lastTouchTap=null;
+let heldTouch=null,lastTouchTap=null,pinchTouch=null;
 function touchPointer(t,target,ev,id){return {pointerType:'touch',pointerId:id,button:0,target,clientX:t.clientX,clientY:t.clientY,ctrlKey:false,metaKey:false,preventDefault:()=>ev.preventDefault()}}
 function resetHeldTouch(){if(!heldTouch)return;clearTimeout(heldTouch.timer);heldTouch.target.classList.remove('touch-held');heldTouch=null}
 function touchDragStart(t,ev){const b=t.target.closest('.bar'),row=t.target.closest('[data-product-row],[data-route-row]'),handle=t.target.closest('.row-grip,.left .name');if(!b&&!(row&&handle)||t.target.closest('[data-actual]'))return;const target=b||handle;const id=t.identifier;const origin={clientX:t.clientX,clientY:t.clientY};heldTouch={id,target,origin,rawTarget:t.target,active:false,timer:setTimeout(()=>{const q=heldTouch;if(!q||q.id!==id||pending||loading||!currentUser||drag)return;const fake=touchPointer(origin,q.rawTarget,ev,-1);fake.preventDefault=()=>{};const started=beginPointerDrag(fake);if(started){q.active=true;q.target.classList.add('touch-held');if(navigator.vibrate)navigator.vibrate(25)}},450)}}
 const touchBoard=$('board');
-touchBoard.addEventListener('touchstart',e=>{if(e.touches.length!==1){if(heldTouch?.active&&drag){finishDrag(drag);render()}resetHeldTouch();return}if(!currentUser||pending||loading)return;resetHeldTouch();touchDragStart(e.changedTouches[0],e)},{passive:true});
+// A pinch changes the timeline scale, never the browser page or an event block.
+const tabletPinchEnabled=()=>document.body.classList.contains('touch-input')&&!document.body.classList.contains('phone-layout')&&activeTab==='calendar'&&!touchBoard.hidden;
+const pinchDistance=(a,b)=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+function flushPinch(q){if(q.frame){cancelAnimationFrame(q.frame);q.frame=0}if(!pending&&!loading&&currentUser&&activeTab==='calendar')setCalendarZoom(q.next)}
+function finishPinch(q){flushPinch(q);for(const target of q.targets)for(const type of ['touchmove','touchend','touchcancel'])target.removeEventListener(type,handlePinch,true);pinchTouch=null;suppressClickUntil=Date.now()+450}
+function handlePinch(e){
+ const q=pinchTouch;if(!q)return;if(e.cancelable)e.preventDefault();e.stopPropagation();suppressClickUntil=Date.now()+450;
+ if(e.type==='touchcancel'){finishPinch(q);return}
+ const touches=Array.from(e.touches),a=touches.find(t=>t.identifier===q.ids[0]),b=touches.find(t=>t.identifier===q.ids[1]);
+ if(e.type==='touchend'){if(!a||!b){q.ended=true;flushPinch(q)}if(!touches.length)finishPinch(q);return}
+ if(q.ended||!a||!b)return;
+ const distance=pinchDistance(a,b);if(distance<1)return;
+ q.next=clampZoom(q.zoom*distance/q.distance);
+ if(!q.frame)q.frame=requestAnimationFrame(()=>{q.frame=0;if(pinchTouch===q&&!q.ended)flushPinch(q)});
+}
+// The calendar is rebuilt during zoom. Listen directly on original touch targets
+// as well as in document capture, so detached targets can still finish the gesture.
+for(const type of ['touchmove','touchend','touchcancel'])document.addEventListener(type,handlePinch,{capture:true,passive:false});
+function watchPinchTargets(q,touches){for(const t of touches){const target=t.target;if(q.targets.has(target))continue;q.targets.add(target);for(const type of ['touchmove','touchend','touchcancel'])target.addEventListener(type,handlePinch,{capture:true,passive:false})}}
+function startPinch(e){
+ if(pinchTouch){if(e.cancelable)e.preventDefault();watchPinchTargets(pinchTouch,Array.from(e.touches));return true}
+ if(e.touches.length!==2||!tabletPinchEnabled()||!currentUser||pending||loading)return false;
+ const [a,b]=Array.from(e.touches);if(!touchBoard.contains(a.target)||!touchBoard.contains(b.target))return false;
+ const distance=pinchDistance(a,b);if(distance<1)return false;
+ if(e.cancelable)e.preventDefault();
+ const wasDragging=!!(heldTouch?.active&&drag);if(wasDragging)finishDrag(drag);resetHeldTouch();lastTouchTap=null;
+ if(cursorPointer!==null){const id=cursorPointer;cursorPointer=null;if($('grid').hasPointerCapture(id))$('grid').releasePointerCapture(id)}
+ pinchTouch={ids:[a.identifier,b.identifier],distance,zoom:calendarZoom,next:calendarZoom,frame:0,ended:false,targets:new Set()};
+ watchPinchTargets(pinchTouch,[a,b]);suppressClickUntil=Date.now()+450;if(wasDragging)render();return true
+}
+for(const type of ['gesturestart','gesturechange','gestureend'])touchBoard.addEventListener(type,e=>{if(tabletPinchEnabled()&&e.cancelable)e.preventDefault()},{passive:false});
+touchBoard.addEventListener('touchstart',e=>{if(startPinch(e))return;if(e.touches.length!==1){if(heldTouch?.active&&drag){finishDrag(drag);render()}resetHeldTouch();return}if(!currentUser||pending||loading)return;resetHeldTouch();touchDragStart(e.changedTouches[0],e)},{passive:false});
 touchBoard.addEventListener('touchmove',e=>{const q=heldTouch;if(!q)return;const t=Array.from(e.touches).find(t=>t.identifier===q.id);if(!t)return;if(q.active){if(e.cancelable)e.preventDefault();movePointerDrag(touchPointer(t,q.rawTarget,e,-1));return}if(Math.hypot(t.clientX-q.origin.clientX,t.clientY-q.origin.clientY)>8)resetHeldTouch()},{passive:false});
 touchBoard.addEventListener('touchend',e=>{const q=heldTouch;if(!q)return;const t=Array.from(e.changedTouches).find(t=>t.identifier===q.id);if(!t)return;if(q.active){if(e.cancelable)e.preventDefault();endPointerDrag(touchPointer(t,q.rawTarget,e,-1));suppressClickUntil=Date.now()+350}else{const b=q.rawTarget.closest('[data-event]'),row=q.rawTarget.closest('[data-product-row],[data-route-row]');if(b){const id=b.dataset.event;chooseBlock(id);if(lastTouchTap?.id===id&&Date.now()-lastTouchTap.time<350){const v=event(id);if(v)openModal('event',v,true);lastTouchTap=null}else lastTouchTap={id,time:Date.now()}}else if(row?.dataset.productRow)chooseProduct(row.dataset.productRow);else if(row?.dataset.routeRow)chooseRoute(row.dataset.routeRow)}resetHeldTouch()},{passive:false});
 touchBoard.addEventListener('touchcancel',()=>{if(heldTouch?.active&&drag){finishDrag(drag);render()}resetHeldTouch()},{passive:true});

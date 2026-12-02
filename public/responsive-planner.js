@@ -13,8 +13,8 @@ const ResponsivePlanner=(()=>{
  const busy=()=>!currentUser||pending||loading;
  const btn=(action,label,attrs='')=>'<button type="button" data-mobile-action="'+action+'" '+attrs+'>'+label+'</button>';
  const data=(key,id)=>'data-'+key+'="'+esc(id)+'"';
- function entries(plan,monthValue,actual,routeId='',search='',now=today()){
-  const from=monthValue+'-01',to=monthEnd(monthValue),products=new Map(plan.products.map(p=>[p.id,p])),routes=new Map(plan.routes.map(r=>[r.id,r])),q=search.trim().toLocaleLowerCase('uk'),out=[];
+ function entries(plan,monthValue,actual,routeId='',search='',now=today(),periodFrom='',periodTo=''){
+  const from=[monthValue+'-01',periodFrom].sort().pop(),to=periodTo&&periodTo<monthEnd(monthValue)?periodTo:monthEnd(monthValue),products=new Map(plan.products.map(p=>[p.id,p])),routes=new Map(plan.routes.map(r=>[r.id,r])),q=search.trim().toLocaleLowerCase('uk'),out=[];if(from>to)return out;
   for(const e of plan.events){const p=e.scope==='product'?products.get(e.ownerId):null,r=routes.get(e.scope==='route'?e.ownerId:p?.routeId);if(!r||(routeId&&r.id!==routeId)||(q&&![p?.name,r.name,r.line,e.note,PlannerModel.names[e.kind]].some(v=>String(v||'').toLocaleLowerCase('uk').includes(q))))continue;
    if(overlaps(e.start,e.end,from,to))out.push({event:e,p,r,start:e.start,end:e.end,fact:false});
    if(actual&&e.actualStart){const end=e.actualEnd||(now>e.actualStart?now:e.actualStart);if(overlaps(e.actualStart,end,from,to))out.push({event:e,p,r,start:e.actualStart,end,fact:true,ongoing:!e.actualEnd})}
@@ -39,15 +39,16 @@ const ResponsivePlanner=(()=>{
   syncView();if(currentPlan!==planId){currentPlan=planId;routeFilter='';query='';$('mobileSearch').value='';section='work';month=''}
   if(!month){const t=today();month=state.events.some(e=>overlaps(e.start,e.end,t.slice(0,7)+'-01',monthEnd(t.slice(0,7))))?t.slice(0,7):Number.isFinite(base)?iso(base).slice(0,7):t.slice(0,7)}
   if(!isCompact()||activeTab!=='calendar')return;
+  const range=typeof calendarPeriod==='function'?calendarPeriod():{from:'',to:''},minMonth=range.from?.slice(0,7)||'2020-01',maxMonth=range.to?.slice(0,7)||'2099-12';if(month<minMonth)month=minMonth;if(month>maxMonth)month=maxMonth;
   if(routeFilter&&!state.routes.some(r=>r.id===routeFilter))routeFilter='';
-  $('mobileMonth').value=month;$('mobileMonthLabel').textContent=monthName(month);$('mobilePrev').disabled=month<='2020-01';$('mobileNext').disabled=month>='2099-12';
+  $('mobileMonth').value=month;$('mobileMonthLabel').textContent=monthName(month);$('mobileMonth').min=minMonth;$('mobileMonth').max=maxMonth;$('mobilePrev').disabled=month<=minMonth;$('mobileNext').disabled=month>=maxMonth;
   const opts='<option value="">Усі маршрути</option>'+state.routes.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.line+' · '+r.name)+'</option>').join('');
   if($('mobileRoutes').innerHTML!==opts)$('mobileRoutes').innerHTML=opts;$('mobileRoutes').value=routeFilter;
   $('mobileFact').setAttribute('aria-pressed',String(showFact));$('mobileEmphasis').disabled=!showFact;$('mobileEmphasis').textContent=planEmphasis?'Акцент: план':'Акцент: факт';
   $('mobileWorkTab').setAttribute('aria-pressed',String(section==='work'));$('mobileItemsTab').setAttribute('aria-pressed',String(section==='items'));$('mobileItemsTab').textContent='Маршрути / '+M.term('Препарати');
   const list=$('mobileCards'),disabled=busy()?'disabled':'';
   if(section==='work'){
-   const all=entries(state,month,showFact,routeFilter,query);
+   const all=entries(state,month,showFact,routeFilter,query,today(),range.from,range.to);
    $('mobileCount').textContent='Роботи: '+all.length;
    const groups=new Map();for(const v of all){if(!groups.has(v.r.id))groups.set(v.r.id,{r:v.r,items:[]});groups.get(v.r.id).items.push(v)}
    list.innerHTML=Array.from(groups.values()).map(g=>'<section class="mobile-route-card"><h3>'+esc(g.r.line+' · '+g.r.name)+'</h3>'+g.items.map(v=>{const e=v.event,dim=showFact&&(v.fact?planEmphasis:!planEmphasis),label=v.fact?names[e.kind]+' · Факт':blockLabel(e);return '<button type="button" class="mobile-event '+e.kind+(dim?' subdued':'')+'" '+data('mobile-event',e.id)+' '+disabled+'><span class="mobile-event-top"><b>'+esc(label)+'</b><span>'+esc(short(v.start)+' – '+short(v.end))+'</span></span><span class="mobile-event-name">'+esc(v.p?.name||'Блок маршруту')+'</span>'+(v.ongoing?'<small>У роботі</small>':'')+(e.note?'<small>'+esc(e.note)+'</small>':'')+'</button>'}).join('')+'</section>').join('')||'<div class="mobile-empty">Немає робіт за цей місяць.</div>';

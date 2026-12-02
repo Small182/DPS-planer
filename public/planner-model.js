@@ -3,6 +3,9 @@ globalThis.PlannerModel=(()=>{
  const names={aps:'APS',dps:'ДПС',transfer:'Трансфер',commercial:'Пром. серія',repair:'Ремонт/Монтажні роботи',idle:'Простій'}, defaults=['aps','dps','transfer'], all=Object.keys(names), routeKinds=['aps','repair','idle'];
  const processNames=['Підготовчі операції','Приготування','Витримка','Контроль','Фільтрація','Наповнення','Ліофілізація','Закатування','Перевірка герметичності'];
  const day=s=>Date.parse(s+'T00:00:00Z')/86400000, iso=n=>new Date(n*86400000).toISOString().slice(0,10);
+ let vocabulary='lz';
+ function setVocabulary(mode){vocabulary=mode==='mv'?'mv':'lz';names.commercial=vocabulary==='mv'?'Пром. партія':'Пром. серія';return vocabulary}
+ function term(text,mode=vocabulary){const abbr=mode==='mv'?'МВ':'ЛЗ';return String(text).replace(/(?<![а-яіїєґА-ЯІЇЄҐ])препарат(?:ами|ів|ові|ом|ах|ам|и|у|і|а)?(?![а-яіїєґА-ЯІЇЄҐ])/giu,abbr).replace(/(?<![а-яіїєґА-ЯІЇЄҐ])сері(?:єю|ями|ях|ям|й|я|ї|ю|є|і)(?![а-яіїєґА-ЯІЇЄҐ])/giu,w=>{if(mode!=='mv')return w;const endings={'серія':'партія','серії':'партії','серій':'партій','серію':'партію','серією':'партією','серіями':'партіями','серіях':'партіях','серіям':'партіям'};const v=endings[w.toLowerCase()]||w;return w[0]===w[0].toUpperCase()?v[0].toUpperCase()+v.slice(1):v})}
  function routeOnly(k){return k==='repair'||k==='idle'}
  function scopeAllowed(k,scope){return scope==='route'?routeKinds.includes(k):scope==='product'&&!routeOnly(k)&&all.includes(k)}
  function routeDowntime(e,products){if(e?.scope!=='product'||!routeOnly(e.kind))return e;const p=products instanceof Map?products.get(e.ownerId):products.find(p=>p.id===e.ownerId);return p?{...e,scope:'route',ownerId:p.routeId}:e}
@@ -14,7 +17,7 @@ globalThis.PlannerModel=(()=>{
  function at(m){return iso(Math.floor(m/1440))+'T'+time(m)}
  function advanced(e){return Array.isArray(e.operations)&&e.operations.length>0}
  function precise(e){return advanced(e)||e.timed===true}
- function repetitions(e){if(e.kind==='repair'||e.kind==='idle')return 1;const n=e.count??1;if(!Number.isSafeInteger(n)||n<1||n>999)throw Error('Кількість серій / APS: від 1 до 999');return n}
+ function repetitions(e){if(e.kind==='repair'||e.kind==='idle')return 1;const n=e.count??1;if(!Number.isSafeInteger(n)||n<1||n>999)throw Error(term('Кількість серій / APS: від 1 до 999'));return n}
  function processDuration(e){return total(e.operations)*repetitions(e)}
  function bounds(e){const start=day(e.start)*1440+(precise(e)?clock(e.startTime):0),end=advanced(e)?start+processDuration(e):e.timed===true?start+e.durationMinutes:(day(e.end)+1)*1440;return {start,end}}
  function derive(e){const operations=steps(e.operations);if(!operations.length&&e.timed!==true)return {};const minutes=operations.length?total(operations)*repetitions(e):e.durationMinutes,start=day(e.start)*1440+clock(e.startTime),end=start+minutes;if(!Number.isSafeInteger(start)||!Number.isSafeInteger(minutes)||minutes<1||start<day('2020-01-01')*1440||end>(day('2099-12-31')+1)*1440)throw Error('Тривалість виходить за межі календаря');return {...(operations.length?{operations}:{timed:true,durationMinutes:minutes}),startTime:time(start),end:iso(Math.floor((end-1)/1440)),endAt:at(end)}}
@@ -36,5 +39,5 @@ globalThis.PlannerModel=(()=>{
   let shifted=0;for(const b of after.events){if(edits.has(b.id))continue;const a=old.get(b.id),list=rules.get(routeOf(b,bRoutes));if(!a||!list?.length)continue;const start=bounds(a).start;let lo=0,hi=list.length;while(lo<hi){const mid=(lo+hi)>>1;if(list[mid].threshold<=start)lo=mid+1;else hi=mid}const delta=lo?list[lo-1].sum:0;if(delta){Object.assign(b,shift(b,start+delta));shifted++}}
   return shifted;
  }
- return {routeOnly,scopeAllowed,routeDowntime,cascade,repetitions,processDuration,precise,timedFields,forms,formFields,formUnits,inferForm,inferCharacteristic,names,defaults,all,routeKinds,processNames,kinds,steps,clock,time,total,at,advanced,bounds,derive,shift,duration,label,day,iso};
+ return {setVocabulary,term,routeOnly,scopeAllowed,routeDowntime,cascade,repetitions,processDuration,precise,timedFields,forms,formFields,formUnits,inferForm,inferCharacteristic,names,defaults,all,routeKinds,processNames,kinds,steps,clock,time,total,at,advanced,bounds,derive,shift,duration,label,day,iso};
 })();

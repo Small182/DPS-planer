@@ -1,0 +1,76 @@
+
+/* Responsive agenda using the existing shared plan and editor. */
+const ResponsivePlanner=(()=>{
+ const phone=matchMedia('(max-width: 700px), (pointer: coarse) and (max-width: 950px) and (max-height: 500px)');
+ const coarse=matchMedia('(pointer: coarse)');
+ let compact=true,lastPointer='',month='',routeFilter='',query='',section='work',currentPlan=null,touchDeps=false;
+ const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Kyiv'});
+ const monthName=v=>new Date(v+'-01T12:00:00Z').toLocaleDateString('uk-UA',{month:'long',year:'numeric',timeZone:'UTC'});
+ const monthEnd=v=>{const d=new Date(v+'-01T00:00:00Z');return new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).toISOString().slice(0,10)};
+ const changeMonth=(v,n)=>{const d=new Date(v+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);return d.toISOString().slice(0,7)};
+ const short=s=>s?new Date(s+'T12:00:00Z').toLocaleDateString('uk-UA',{day:'2-digit',month:'short',timeZone:'UTC'}):'—';
+ const overlaps=(a,b,from,to)=>a&&b&&a<=to&&b>=from;
+ const busy=()=>!currentUser||pending||loading;
+ const btn=(action,label,attrs='')=>'<button type="button" data-mobile-action="'+action+'" '+attrs+'>'+label+'</button>';
+ const data=(key,id)=>'data-'+key+'="'+esc(id)+'"';
+ function entries(plan,monthValue,actual,routeId='',search='',now=today()){
+  const from=monthValue+'-01',to=monthEnd(monthValue),products=new Map(plan.products.map(p=>[p.id,p])),routes=new Map(plan.routes.map(r=>[r.id,r])),q=search.trim().toLocaleLowerCase('uk'),out=[];
+  for(const e of plan.events){const p=e.scope==='product'?products.get(e.ownerId):null,r=routes.get(e.scope==='route'?e.ownerId:p?.routeId);if(!r||(routeId&&r.id!==routeId)||(q&&![p?.name,r.name,r.line,e.note,PlannerModel.names[e.kind]].some(v=>String(v||'').toLocaleLowerCase('uk').includes(q))))continue;
+   if(overlaps(e.start,e.end,from,to))out.push({event:e,p,r,start:e.start,end:e.end,fact:false});
+   if(actual&&e.actualStart){const end=e.actualEnd||(now>e.actualStart?now:e.actualStart);if(overlaps(e.actualStart,end,from,to))out.push({event:e,p,r,start:e.actualStart,end,fact:true,ongoing:!e.actualEnd})}
+  }
+  return out.sort((a,b)=>a.start.localeCompare(b.start)||Number(a.fact)-Number(b.fact)||a.event.id.localeCompare(b.event.id))
+ }
+ function isCompact(){return phone.matches&&compact}
+ function syncView(){
+  document.body.classList.toggle('phone-layout',phone.matches);
+  document.body.classList.toggle('mobile-compact',isCompact());
+  document.body.classList.toggle('touch-input',coarse.matches||lastPointer==='touch'||lastPointer==='pen');
+  const cal=activeTab==='calendar';
+  $('mobileViewToggle').hidden=!phone.matches||!cal;
+  $('mobileViewToggle').textContent=isCompact()?'Графік':'Список';
+  $('mobileViewToggle').setAttribute('aria-pressed',String(isCompact()));
+  $('mobileAgenda').hidden=!cal||!isCompact();
+  $('touchTools').hidden=!cal||isCompact()||!(coarse.matches||lastPointer==='touch'||lastPointer==='pen');
+  $('touchDeps').setAttribute('aria-pressed',String(touchDeps));
+  $('touchEdit').disabled=!selectedBlock||busy();
+ }
+ function render(){
+  syncView();if(currentPlan!==planId){currentPlan=planId;routeFilter='';query='';$('mobileSearch').value='';section='work';month=''}
+  if(!month){const t=today();month=state.events.some(e=>overlaps(e.start,e.end,t.slice(0,7)+'-01',monthEnd(t.slice(0,7))))?t.slice(0,7):Number.isFinite(base)?iso(base).slice(0,7):t.slice(0,7)}
+  if(!isCompact()||activeTab!=='calendar')return;
+  if(routeFilter&&!state.routes.some(r=>r.id===routeFilter))routeFilter='';
+  $('mobileMonth').value=month;$('mobileMonthLabel').textContent=monthName(month);$('mobilePrev').disabled=month<='2020-01';$('mobileNext').disabled=month>='2099-12';
+  const opts='<option value="">Усі маршрути</option>'+state.routes.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.line+' · '+r.name)+'</option>').join('');
+  if($('mobileRoutes').innerHTML!==opts)$('mobileRoutes').innerHTML=opts;$('mobileRoutes').value=routeFilter;
+  $('mobileFact').setAttribute('aria-pressed',String(showFact));$('mobileEmphasis').disabled=!showFact;$('mobileEmphasis').textContent=planEmphasis?'Акцент: план':'Акцент: факт';
+  $('mobileWorkTab').setAttribute('aria-pressed',String(section==='work'));$('mobileItemsTab').setAttribute('aria-pressed',String(section==='items'));$('mobileItemsTab').textContent='Маршрути / '+M.term('Препарати');
+  const list=$('mobileCards'),disabled=busy()?'disabled':'';
+  if(section==='work'){
+   const all=entries(state,month,showFact,routeFilter,query);
+   $('mobileCount').textContent='Роботи: '+all.length;
+   const groups=new Map();for(const v of all){if(!groups.has(v.r.id))groups.set(v.r.id,{r:v.r,items:[]});groups.get(v.r.id).items.push(v)}
+   list.innerHTML=Array.from(groups.values()).map(g=>'<section class="mobile-route-card"><h3>'+esc(g.r.line+' · '+g.r.name)+'</h3>'+g.items.map(v=>{const e=v.event,dim=showFact&&(v.fact?planEmphasis:!planEmphasis),label=v.fact?names[e.kind]+' · Факт':blockLabel(e);return '<button type="button" class="mobile-event '+e.kind+(dim?' subdued':'')+'" '+data('mobile-event',e.id)+' '+disabled+'><span class="mobile-event-top"><b>'+esc(label)+'</b><span>'+esc(short(v.start)+' – '+short(v.end))+'</span></span><span class="mobile-event-name">'+esc(v.p?.name||'Блок маршруту')+'</span>'+(v.ongoing?'<small>У роботі</small>':'')+(e.note?'<small>'+esc(e.note)+'</small>':'')+'</button>'}).join('')+'</section>').join('')||'<div class="mobile-empty">Немає робіт за цей місяць.</div>';
+  }else{
+   const q=query.trim().toLocaleLowerCase('uk'),rs=state.routes.filter(r=>!routeFilter||r.id===routeFilter);let count=0;
+   list.innerHTML=rs.map(r=>{const ps=state.products.filter(p=>p.routeId===r.id&&(!q||(p.name+' '+r.name+' '+r.line).toLocaleLowerCase('uk').includes(q)));if(q&&!ps.length&&!(r.name+' '+r.line).toLocaleLowerCase('uk').includes(q))return '';count+=ps.length;return '<section class="mobile-route-card"><div class="mobile-card-head"><h3>'+esc(r.line+' · '+r.name)+'</h3>'+btn('route-edit','Редагувати',data('id',r.id)+' '+disabled)+'</div><div class="mobile-row-actions">'+btn('product-add','+ '+M.term('Препарат'),data('id',r.id)+' '+disabled)+btn('route-block','+ Блок',data('id',r.id)+' '+disabled)+(productClipboard?btn('paste-product','Вставити',data('id',r.id)+' '+disabled):'')+'</div>'+ps.map(p=>'<div class="mobile-product"><strong>'+esc(p.name)+'</strong>'+(p.target?'<small>Ціль: '+esc(monthLabel(p.target))+'</small>':'')+'<div class="mobile-row-actions">'+btn('product-edit','Редагувати',data('id',p.id)+' '+disabled)+btn('product-block','+ Блок',data('id',p.id)+' '+disabled)+btn('copy-product','Копіювати',data('id',p.id)+' '+disabled)+'</div></div>').join('')+'</section>'}).join('')||'<div class="mobile-empty">Немає маршрутів.</div>';
+   $('mobileCount').textContent=M.term('Препарати')+': '+count;
+  }
+  $('mobileUndo').disabled=!history.length||busy();
+ }
+ function setMonth(v){if(!/^\d{4}-\d{2}$/.test(v)||v<'2020-01'||v>'2099-12'||!validDate(v+'-01'))return;month=v;render();$('mobileCards').scrollTop=0}
+ function bind(){
+  document.addEventListener('pointerdown',e=>{if(e.pointerType&&e.pointerType!==lastPointer){lastPointer=e.pointerType;syncView()}},true);
+  for(const m of [phone,coarse]){const fn=()=>{syncView();if(typeof render==='function')render();if(currentUser)window.requestAnimationFrame(()=>{if(!isCompact()&&activeTab==='calendar')$('board').scrollLeft=Math.max(0,$('board').scrollLeft)})};if(m.addEventListener)m.addEventListener('change',fn);else m.addListener(fn)}
+  $('mobileViewToggle').onclick=()=>{compact=!compact;syncView();render()};
+  $('mobilePrev').onclick=()=>setMonth(changeMonth(month,-1));$('mobileNext').onclick=()=>setMonth(changeMonth(month,1));$('mobileToday').onclick=()=>setMonth(today().slice(0,7));
+  $('mobileMonth').onchange=e=>setMonth(e.target.value);$('mobileRoutes').onchange=e=>{routeFilter=e.target.value;render()};$('mobileSearch').oninput=e=>{query=e.target.value;render()};
+  $('mobileWorkTab').onclick=()=>{section='work';render()};$('mobileItemsTab').onclick=()=>{section='items';render()};$('mobileFact').onclick=()=>$('factToggle').click();$('mobileEmphasis').onclick=()=>$('planToggle').click();$('mobileUndo').onclick=()=>$('undo').click();
+  $('mobileAddRoute').onclick=()=>$('addR').click();$('mobileAddBlock').onclick=()=>{if(busy())return;if(!state.routes.length){openModal('route');return}const r=state.routes.find(r=>r.id===routeFilter)||state.routes[0],p=state.products.find(p=>p.routeId===r.id);const kind=p&&state.enabledKinds.find(k=>M.scopeAllowed(k,'product'));openModal('event',{scope:kind?'product':'route',ownerId:kind?p.id:r.id,kind:kind||state.enabledKinds.find(k=>M.scopeAllowed(k,'route')),start:month+'-01',end:month+'-01'})};
+  $('mobileCards').onclick=e=>{if(busy())return;const card=e.target.closest('[data-mobile-event]');if(card){const v=event(card.dataset.mobileEvent);if(v)openModal('event',v,true);return}const b=e.target.closest('[data-mobile-action]');if(!b)return;const id=b.dataset.id,p=product(id),r=route(id),a=b.dataset.mobileAction,d=month+'-01';if(a==='route-edit'&&r)openModal('route',r,true);if(a==='product-edit'&&p)openModal('product',p,true);if(a==='product-add'&&r)openModal('product',{routeId:id});if(a==='route-block'&&r)openModal('event',{scope:'route',ownerId:id,kind:state.enabledKinds.find(k=>M.scopeAllowed(k,'route')),start:d,end:d});if(a==='product-block'&&p)openModal('event',{scope:'product',ownerId:id,kind:state.enabledKinds.find(k=>M.scopeAllowed(k,'product')),start:d,end:d});if(a==='copy-product'&&p){chooseProduct(id);copyBlock();render()}if(a==='paste-product'&&r){chooseRoute(id);pasteBlock();render()}};
+  $('touchEdit').onclick=()=>{const v=event(selectedBlock);if(v&&!busy())openModal('event',v,true)};$('touchDeps').onclick=()=>{touchDeps=!touchDeps;syncView()};
+  $('touchZoomIn').onclick=()=>setCalendarZoom(calendarZoom*1.35);$('touchZoomOut').onclick=()=>setCalendarZoom(calendarZoom/1.35);
+  syncView();
+ }
+ return {bind,render,syncView,entries,monthEnd,changeMonth,isCompact,touchCascade:()=>touchDeps,focusDate:s=>{if(isCompact()){section='work';setMonth(s.slice(0,7))}}}
+})();

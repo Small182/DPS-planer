@@ -6,7 +6,7 @@ const json=(v,status=200,headers={})=>Response.json(v,{status,headers:{'Cache-Co
 class ApiError extends Error{constructor(status,message){super(message);this.status=status}}
 const fail=(status,message)=>{throw new ApiError(status,message)};
 async function readJson(req){if(!/^application\/json(?:;|$)/i.test(req.headers.get('content-type')||''))fail(415,'Потрібен JSON');let size=0,parts=[];if(!req.body)fail(400,'Відсутні дані');const reader=req.body.getReader();while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>MAX_BODY){await reader.cancel();fail(413,'Завеликий запит')}parts.push(value)}let b=new Uint8Array(size),pos=0;for(const p of parts){b.set(p,pos);pos+=p.length}try{return JSON.parse(new TextDecoder().decode(b))}catch{fail(400,'Некоректний JSON')}}
-const validDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&s>='2020-01-01'&&s<='2040-12-31'&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
+const validDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&s>='2020-01-01'&&s<='2099-12-31'&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
 const str=(v,n=2000)=>typeof v==='string'&&v.length<=n;
 const id=v=>str(v,100)&&/^[\w-]+$/.test(v);
 function normalize(s){if(!s||!Array.isArray(s.routes)||!Array.isArray(s.products)||!Array.isArray(s.events)||s.routes.length>500||s.products.length>3000||s.events.length>10000)fail(400,'Некоректна структура плану');

@@ -11,7 +11,7 @@ async function readJson(req){if(!/^application\/json(?:;|$)/i.test(req.headers.g
 const validDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&s>='2020-01-01'&&s<='2099-12-31'&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
 const str=(v,n=2000)=>typeof v==='string'&&v.length<=n;
 const id=v=>str(v,100)&&/^[\w-]+$/.test(v);
-function packFields(p){const out={};for(const key of ['batchLiters','fillMl']){const v=p[key];if(v===undefined||v===null||v==='')continue;if(typeof v!=='number'||!Number.isFinite(v)||v<=0||v>100000000)fail(400,'Некоректний об’єм серії або наповнення');out[key]=v}if(p.unitsPerPack!==undefined&&p.unitsPerPack!==null&&p.unitsPerPack!==''){if(!Number.isInteger(p.unitsPerPack)||![1,8,10].includes(p.unitsPerPack))fail(400,'Формат пакування: 1, 8 або 10');out.unitsPerPack=p.unitsPerPack}return out}
+function packFields(p){const out={};for(const key of ['batchLiters','fillMl']){const v=p[key];if(v===undefined||v===null||v==='')continue;if(typeof v!=='number'||!Number.isFinite(v)||v<=0||v>100000000)fail(400,'Некоректний об’єм серії або наповнення');out[key]=v}if(p.unitsPerPack!==undefined&&p.unitsPerPack!==null&&p.unitsPerPack!==''){if(!Number.isInteger(p.unitsPerPack)||![1,8,10].includes(p.unitsPerPack))fail(400,'Формат пакування: 1, 8 або 10');out.unitsPerPack=p.unitsPerPack}const fields=checked(()=>M.formFields(p));return {...out,...fields,...(fields.releaseForm?{unitsPerPack:M.formUnits(fields.releaseForm)}:{})}}
 function checked(fn){try{return fn()}catch(e){fail(400,e.message)}}
 function passwordValue(v){if(typeof v!=='string'||v.length<8||v.length>128)fail(400,'Пароль: від 8 до 128 символів');return v}
 const hex=a=>Array.from(a,b=>b.toString(16).padStart(2,'0')).join('');

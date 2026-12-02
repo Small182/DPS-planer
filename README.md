@@ -1,4 +1,4 @@
-# DPS Planner
+# Production Planner
 
 Спільні календарі трансферу, ДПС та APS. Дані і журнал змін зберігаються у SQLite Durable Object, не у відкритому репозиторії.
 
@@ -7,7 +7,7 @@
 Репозиторій Small182/DPS-planer, гілка main, корінь /, команда розгортання `npx wrangler deploy`, без команди збірки. Зберігайте існуючий Durable Object Planner та namespace при оновленнях.
 
 1. Workers & Pages → dps-planer → Access: All traffic, Email domain Allow uf.ua. У Zero Trust увімкніть One-time PIN як метод входу.
-2. Zero Trust → Access controls → Applications → DPS Planner → Edit → Additional settings → Application Audience (AUD) Tag.
+2. Zero Trust → Access controls → Applications → наявний застосунок DPS Planner (Production Planner після перейменування) → Edit → Additional settings → Application Audience (AUD) Tag.
 3. Workers & Pages → dps-planer → Settings → Variables and Secrets: додайте Secret POLICY_AUD зі скопійованим AUD. Team domain tiny-snow-388c.cloudflareaccess.com уже задано у коді. API відхиляє запити без коректного підпису, issuer, audience, строку дії та корпоративної пошти.
 4. Залиште Secret INITIAL_PLAN_GZIP з початковим календарем. Використовується лише при першій ініціалізації, не перезаписує існуючі плани. RESEND_API_KEY та EMAIL_FROM більше не потрібні.
 5. Розгорніть Worker, відкрийте його URL у приватному вікні та пройдіть вхід Cloudflare Access. Перевірте, що адреса поза uf.ua не має доступу.

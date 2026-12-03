@@ -15,7 +15,7 @@ const ResponsivePlanner=(()=>{
  const data=(key,id)=>'data-'+key+'="'+esc(id)+'"';
  function entries(plan,monthValue,actual,routeId='',search='',now=today(),periodFrom='',periodTo=''){
   const from=[monthValue+'-01',periodFrom].sort().pop(),to=periodTo&&periodTo<monthEnd(monthValue)?periodTo:monthEnd(monthValue),products=new Map(plan.products.map(p=>[p.id,p])),routes=new Map(plan.routes.map(r=>[r.id,r])),q=search.trim().toLocaleLowerCase('uk'),out=[];if(from>to)return out;
-  for(const e of plan.events){const p=e.scope==='product'?products.get(e.ownerId):null,r=routes.get(e.scope==='route'?e.ownerId:p?.routeId);if(!r||(routeId&&r.id!==routeId)||(q&&![p?.name,r.name,r.line,e.note,PlannerModel.names[e.kind]].some(v=>String(v||'').toLocaleLowerCase('uk').includes(q))))continue;
+  for(const e of plan.events.flatMap(e=>e.kind==='audit'?PlannerModel.auditRoutes(e,plan.routes).map(ownerId=>({...e,ownerId})): [e])){const p=e.scope==='product'?products.get(e.ownerId):null,r=routes.get(e.scope==='route'?e.ownerId:p?.routeId);if(!r||(routeId&&r.id!==routeId)||(q&&![p?.name,r.name,r.line,e.note,PlannerModel.names[e.kind]].some(v=>String(v||'').toLocaleLowerCase('uk').includes(q))))continue;
    if(overlaps(e.start,e.end,from,to))out.push({event:e,p,r,start:e.start,end:e.end,fact:false});
    if(actual&&e.actualStart){const end=e.actualEnd||(now>e.actualStart?now:e.actualStart);if(overlaps(e.actualStart,end,from,to))out.push({event:e,p,r,start:e.actualStart,end,fact:true,ongoing:!e.actualEnd})}
   }

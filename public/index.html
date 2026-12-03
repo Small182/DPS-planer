@@ -290,6 +290,14 @@ function gridBounds(value,scale){
  const monday=Math.floor(value)-(d.getUTCDay()+6)%7;return [Math.max(start,monday),Math.min(stop,monday+7)]
 }
 function alignGrid(value,scale=px){if(!snapGrid)return Math.round(value*1440)/1440;const [a,b]=gridBounds(value,scale);return Math.round((value-a<=b-value?a:b)*1440)/1440}
+// When snapping, never clamp a crossed resize edge to an invisible one-minute block.
+function resizeGridEdge(value,opposite,side,scale=px){
+ const aligned=alignGrid(value,scale),other=Math.round(opposite*1440);
+ if(side==='start'&&Math.round(aligned*1440)<other||side==='end'&&Math.round(aligned*1440)>other)return aligned;
+ if(!snapGrid)return (other+(side==='start'?-1:1))/1440;
+ const [a,b]=gridBounds((other+(side==='start'?-1:1))/1440,scale),lo=Math.round(a*1440),hi=Math.round(b*1440);
+ return (side==='start'?(hi<other?hi:lo):(lo>other?lo:hi))/1440;
+}
 function snapCursor(value,scale=px,lo=base,hi=end){return Math.max(lo,Math.min(hi-1/1440,alignGrid(value,scale)))}
 function updateSnapControl(){const b=$('snapGrid');b.setAttribute('aria-pressed',String(snapGrid));b.title='Прив’язка до сітки: '+(snapGrid?'увімкнено':'вимкнено');b.setAttribute('aria-label',b.title)}
 $('snapGrid').onclick=()=>{if(drag||cursorPointer!==null||pinchTouch)return;snapGrid=!snapGrid;try{localStorage.setItem('dps-snap-grid',snapGrid?'1':'0')}catch{}updateSnapControl()};updateSnapControl();
@@ -462,7 +470,7 @@ function movePointerDrag(e){
   if(track){const targetTrack=d.target?.scope==='route'?Array.from($('grid').querySelectorAll('.track')).find(t=>t.dataset.scope==='route'&&t.dataset.owner===d.target.ownerId):track;(targetTrack||track).classList.add(d.valid?'block-drop':'block-drop-invalid')}
   if(d.v.kind==='audit'){for(const el of d.auditNodes||[]){el.style.transform='translateX('+(diff*px)+'px)';el.style.opacity=d.valid?'.85':'.4'}d.ns=s;d.nt=t;return}d.b.style.opacity='.35';const g=d.ghost||dragGhost(d);const axis=$('grid').querySelector('.axis');g.style.left=(axis.getBoundingClientRect().left+(s-base)*px)+'px';g.style.top=(e.clientY-14)+'px';g.style.width=Math.min(Math.max(4,(t-s)*px),br.width-10)+'px';g.style.height='29px';g.classList.toggle('invalid',!d.valid);g.classList.toggle('with-dependencies',d.cascade)
  }else{
-  if(d.mode==='start')s=Math.max(day('2020-01-01'),Math.min(t-1/1440,alignGrid(s+raw)));else t=Math.min(day('2099-12-31')+1,Math.max(s+1/1440,alignGrid(t+raw)));
+  if(d.mode==='start')s=Math.max(day('2020-01-01'),resizeGridEdge(s+raw,t,'start'));else t=Math.min(day('2099-12-31')+1,resizeGridEdge(t+raw,s,'end'));
   if(d.v.kind==='audit'){const clip=clipCalendarSpan(Math.round(s*1440),Math.round(t*1440));for(const el of d.auditNodes||[]){el.style.left=clip?((clip.start/1440-base)*px)+'px':(s-base)*px+'px';el.style.width=clip?((clip.stop-clip.start)/1440*px)+'px':(t-s)*px+'px'}}else{d.b.style.left=(s-base)*px+'px';d.b.style.width=(t-s)*px+'px'}
  }
  d.ns=s;d.nt=t;

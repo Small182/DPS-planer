@@ -55,5 +55,30 @@ function summaryPdf(m,title,enabledKinds=PlannerModel.all){const S=PlannerSummar
  if(!m.lines.length)block('У вибраному періоді задач немає.',{size:22,color:muted});
  for(const l of m.lines){ensure(120);block('Лінія '+l.line,{size:29,bold:true,color:'#fff',fill:navy,pad:12,after:6});block(S.totalsLabel(l.totals),{size:20,bold:true,color:navy,after:12});for(const k of enabledKinds){const groups=l.groups.filter(g=>g.kind===k);if(!groups.length)continue;const colors=kindColors[k];ensure(125);block(names[k]+' · '+S.countLabel(l.totals[k],k),{size:23,bold:true,color:colors[1],fill:colors[0],stroke:colors[2],pad:10,after:8});for(const g of groups){ensure(120);block(g.name+' — '+S.countLabel(g.count,k),{size:22,bold:true,color:navy,fill:'#f1f6f9',stroke:lineColor,pad:9,indent:12,after:5});block(g.route,{size:18,color:muted,indent:24});for(const p of g.packages)block(S.packageText(p),{size:20,bold:true,color:'#275f82',indent:24});if(g.missing)block('Не вказано налаштування',{size:18,bold:true,color:'#a5352c',indent:24});for(const i of g.items){ensure(95);block(i.timeLabel+' · '+(['repair','idle','audit'].includes(k)?i.duration:S.countLabel(i.count,k)),{size:20,bold:true,indent:24,after:3});block(S.packLabel(i.pack),{size:18,color:i.pack.missing.length?'#a5352c':muted,indent:36,after:12})}}}y+=10}
  ensure(100);block('Загальна потреба у первинному пакуванні',{size:26,bold:true,color:'#fff',fill:navy,pad:12,after:10});for(const p of m.packageGroups)block(S.packageText(p),{size:21,bold:true,color:'#275f82',fill:'#f1f6f9',stroke:lineColor,pad:8,after:5});if(!m.packageGroups.length)block('Немає розрахованої потреби.',{size:20,color:muted});if(m.missing)block('Не вказано налаштування: '+S.countLabel(m.missing,'repair'),{size:18,bold:true,color:'#a5352c'});block(PlannerModel.term('Без втрат і запасу; округлення вгору на серію.'),{size:18,color:muted});finish();return assemblePdf(pages,595.28,841.89)}
-return {xlsx,pdf,summaryPdf,model,cells,sheet}
+function materialsPdf(m,title){
+ const S=PlannerSummary,d=S.materials(m),W=1240,H=1754,M=64,C=W-2*M,bottom=H-92,pages=[],fmt=n=>n.toLocaleString('uk-UA',{maximumFractionDigits:4});let canvas,ctx,y,pageNo=0;
+ function begin(){canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;ctx=canvas.getContext('2d');rect(ctx,0,0,W,H,'#fff');rect(ctx,0,0,W,12,navy);y=M;pageNo++;if(pageNo>1){textBox(ctx,'Потреба в матеріалах · продовження',M,y,C,24,true,navy);y+=44}}
+ function finish(){rect(ctx,M,H-63,C,1,lineColor);textBox(ctx,'Production Planner',M,H-50,300,16,false,muted);font(ctx,16);ctx.fillStyle=muted;ctx.textAlign='right';ctx.fillText(String(pageNo),W-M,H-50);ctx.textAlign='left';pages.push(canvasImage(canvas));canvas.width=1;canvas.height=1}
+ function ensure(h){if(y+h>bottom){finish();begin();return true}return false}
+ function block(value,size=21,bold=false,color=ink){font(ctx,size,bold);const lines=wrapText(ctx,value,C),lh=size+5;for(const line of lines){ensure(lh);font(ctx,size,bold);ctx.fillStyle=color;ctx.fillText(line,M,y);y+=lh}y+=8}
+ function table(title,headers,widths,rows){
+  const size=20,lh=25,pad=12;
+  function measure(values,bold){font(ctx,size,bold);return values.map((v,i)=>wrapText(ctx,v,widths[i]-2*pad))}
+  function draw(lines,h,header=false,offset=0){let xx=M;for(let i=0;i<widths.length;i++){rect(ctx,xx,y,widths[i],h,header?'#e3edf4':offset%2?'#f5f8fa':'#ffffff',lineColor);font(ctx,size,header||i===widths.length-1);ctx.fillStyle=header?navy:ink;ctx.textAlign=i===0||header?'left':'right';for(let j=0;j<lines[i].length;j++)ctx.fillText(lines[i][j],i===0||header?xx+pad:xx+widths[i]-pad,y+pad+j*lh);ctx.textAlign='left';xx+=widths[i]}y+=h}
+  const heads=measure(headers,true),headH=Math.max(...heads.map(a=>a.length))*lh+2*pad;
+  function heading(continued=false){block(title+(continued?' · продовження':''),25,true,navy);draw(heads,headH,true)}
+  ensure(65+headH+lh+2*pad);heading();
+  for(let i=0;i<rows.length;i++){const lines=measure(rows[i],false),n=Math.max(...lines.map(a=>a.length));let j=0;while(j<n){if(y+lh+2*pad>bottom){finish();begin();heading(true)}const take=Math.min(n-j,Math.floor((bottom-y-2*pad)/lh));draw(lines.map(a=>a.slice(j,j+take)),take*lh+2*pad,false,i);j+=take}}
+  y+=18;
+ }
+ begin();block(title,33,true,navy);block('Потреба в матеріалах',32,true,navy);block('Період: '+S.periodLabel(m),21,false,muted);block('Маршрути: '+S.routeLabel(m),20,false,muted);block(m.mode==='overlap'?'Враховано повні блоки, що перетинають період.':'За плановою датою початку блоків.',18,false,muted);block('Норма поліетилену: 55 г на цілу пластину №8 або №10. Запас на налаштування обладнання: 10% на кожну серію. Штучні матеріали округлено вгору на серію.',20,false,muted);
+ const headers=['Матеріал','Од.','Без запасу','Запас +10%','Усього'],widths=[392,100,205,205,210],fill=d.rows.filter(r=>r.stage==='filling'),pack=d.rows.filter(r=>r.stage==='packing'),values=rows=>rows.map(r=>[r.name,r.unit,fmt(r.base),fmt(r.reserve),fmt(r.total)]);
+ if(fill.length)table('Наповнення · матеріали для виробництва',headers,widths,values(fill));
+ if(d.plates.length)table('Деталізація витрат поліетилену',['Контейнер','Пластин без запасу','Поліетилен, кг (+10%)'],[452,320,340],d.plates.map(p=>[p.name,fmt(p.base),fmt(p.total*d.rules.polyethyleneGrams/1000)]));
+ if(pack.length){table('Пакування · готові первинні ємності',headers,widths,values(pack));block('Входи пакування обліковуються окремо; не додавати до сировини наповнення.',18,false,muted)}
+ if(!d.rows.length)block('Немає матеріалів, для яких задано достатньо параметрів.',21,false,muted);
+ for(const [label,items] of [['Не розраховано — відсутні дані',d.missing],['Потребують уточнення типорозміру',d.review]])if(items.length){ensure(100);block(label+' · '+items.length,24,true,'#a5352c');for(const i of items){block(i.name+' · '+i.line+' / '+i.route,20,true);block((S.names[i.kind]||i.kind)+' · '+i.timeLabel+' · '+i.count+' сер. · '+i.reason,18,false,muted)}}
+ block('APS, ДПС, трансфери й промислові серії враховано. Ремонт, простій та аудит виключено. Кришки, пробки, етикетки та інші компоненти без норм не включені.',18,false,muted);finish();return assemblePdf(pages,595.28,841.89);
+}
+return {xlsx,pdf,summaryPdf,materialsPdf,model,cells,sheet}
 })();

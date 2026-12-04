@@ -690,7 +690,52 @@ function dragGhost(d){const g=document.createElement('div');g.className='drag-gh
 function finishDrag(d){d.ghost?.remove();clearDragMarks();$('board').classList.remove('is-dragging');if(d.b)d.b.style.opacity='';for(const el of d.auditNodes||[]){el.style.transform='';el.style.opacity=''}for(const el of d.groupNodes||[]){el.style.transform='';el.style.opacity=''}drag=null}
 let suppressClickUntil=0;
 $('grid').addEventListener('click',e=>{if(Date.now()<suppressClickUntil){e.preventDefault();e.stopImmediatePropagation()}},true);
-$('grid').addEventListener('contextmenu',e=>{if((e.ctrlKey||document.body.classList.contains('touch-input'))&&e.target.closest('.bar,.row-grip,.name'))e.preventDefault()});
+
+let marquee=null,calendarMenu=null;
+function closeCalendarMenu(){calendarMenu?.remove();calendarMenu=null}
+function clearMarquee(cancel=false){if(!marquee)return;const m=marquee;marquee=null;m.box.remove();if(cancel&&m.active){selectedBlocks=m.previous;selectedBlock=m.previousBlock;selectedProduct=m.previousProduct;pasteTarget=m.previousPaste;routePasteTarget=m.previousRoute;updateSelection()}if($('grid').hasPointerCapture(m.pointer))$('grid').releasePointerCapture(m.pointer)}
+$('grid').addEventListener('pointerdown',e=>{
+ if(e.button!==0||e.pointerType!=='mouse'||drag||pending||loading||!currentUser||e.target.closest('[data-event],[data-actual],button,.axis,.calendar-cursor-head'))return;
+ const track=e.target.closest('.track');if(!track||track.closest('.route-muted'))return;
+ const box=document.createElement('div');box.style.cssText='position:fixed;pointer-events:none;z-index:9990;border:1px solid #297ab9;background:#297ab924;box-sizing:border-box;display:none';document.body.append(box);
+ marquee={pointer:e.pointerId,x:e.clientX,y:e.clientY,box,active:false,add:e.ctrlKey||e.metaKey,previous:new Set(selectedBlocks),previousBlock:selectedBlock,previousProduct:selectedProduct,previousPaste:pasteTarget,previousRoute:routePasteTarget};
+},true);
+window.addEventListener('pointermove',e=>{
+ const m=marquee;if(!m||m.pointer!==e.pointerId)return;if(!(e.buttons&1)){clearMarquee();return}
+ if(!m.active&&Math.hypot(e.clientX-m.x,e.clientY-m.y)<5)return;
+ if(!m.active){m.active=true;$('grid').setPointerCapture(e.pointerId);m.box.style.display='block'}
+ e.preventDefault();const board=$('board').getBoundingClientRect(),head=$('grid').querySelector('.heads'),left=head?.querySelector('.left')?.getBoundingClientRect().right||board.left,top=head?.getBoundingClientRect().bottom||board.top;
+ const x1=Math.max(left,Math.min(m.x,e.clientX)),x2=Math.min(board.right,Math.max(m.x,e.clientX)),y1=Math.max(top,Math.min(m.y,e.clientY)),y2=Math.min(board.bottom,Math.max(m.y,e.clientY));
+ Object.assign(m.box.style,{left:x1+'px',top:y1+'px',width:Math.max(0,x2-x1)+'px',height:Math.max(0,y2-y1)+'px'});
+ const ids=new Set(m.add?m.previous:[]);if(x2>x1&&y2>y1)for(const el of $('grid').querySelectorAll('.bar[data-event],.audit-area[data-event]')){if(el.closest('.route-muted')||!el.getClientRects().length)continue;const r=el.getBoundingClientRect();if(r.width&&r.height&&r.right>x1&&r.left<x2&&r.bottom>y1&&r.top<y2)ids.add(el.dataset.event)}
+ selectedBlocks=ids;selectedBlock=[...ids].at(-1)||null;selectedProduct=null;pasteTarget=null;routePasteTarget=null;updateSelection();
+},{capture:true,passive:false});
+window.addEventListener('pointerup',e=>{if(marquee?.pointer!==e.pointerId)return;if(marquee.active)suppressClickUntil=Date.now()+350;clearMarquee()},true);
+window.addEventListener('pointercancel',e=>{if(marquee?.pointer===e.pointerId)clearMarquee(true)},true);
+window.addEventListener('blur',()=>{clearMarquee(true);closeCalendarMenu()});
+document.addEventListener('pointerdown',e=>{if(calendarMenu&&!calendarMenu.contains(e.target))closeCalendarMenu()},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(marquee){clearMarquee(true);suppressClickUntil=Date.now()+350}closeCalendarMenu()}},true);
+$('board').addEventListener('scroll',closeCalendarMenu,{passive:true});
+$('grid').addEventListener('contextmenu',e=>{
+ if(document.body.classList.contains('touch-input')){if(e.target.closest('.bar,.row-grip,.name'))e.preventDefault();return}
+ if(!currentUser||pending||loading||drag)return;
+ const block=e.target.closest('[data-event],[data-actual]'),track=e.target.closest('.track'),row=e.target.closest('[data-product-row],[data-route-row]'),axis=e.target.closest('.axis');
+ if(!block&&!track&&!row&&!axis)return;e.preventDefault();closeCalendarMenu();const edit=canEditPlan(),x=e.clientX,items=[];
+ const add=(label,action,disabled=false,danger=false)=>items.push({label,action,disabled,danger});
+ if(block){const id=block.dataset.event||block.dataset.actual,v=event(id);if(!v)return;if(!selectedBlocks.has(id))chooseBlock(id);
+ const many=selectedBlocks.size>1;add(many?'Вибрано блоків: '+selectedBlocks.size: 'Редагувати блок',()=>openModal('event',v,true),many);
+ add(many?'Копіювати блоки':'Копіювати блок',copyBlock);if(edit)add(many?'Видалити блоки':'Видалити блок',()=>deleteSelected(state.dependencies===true),false,true);
+ }else if(track){add('Додати блок',()=>createAtTrack(track,x),!edit||!!track.closest('.route-muted'));add('Вставити блоки',()=>{pasteTarget=null;setPasteTarget(track,x);if(pasteTarget)pasteBlock()},!edit||!blockClipboard||!!track.closest('.route-muted'));add('Встановити каретку',()=>cursorFromX(x));
+ }else if(row?.dataset.productRow){const id=row.dataset.productRow,v=product(id);if(!v)return;chooseProduct(id);add(T('Редагувати препарат'),()=>openModal('product',v,true));add(T('Копіювати препарат'),copyBlock);if(edit){add('Додати блок',()=>openModal('event',{scope:'product',ownerId:id,kind:'transfer'}));add(T('Видалити препарат'),()=>deleteSelected(state.dependencies===true),false,true)}
+ }else if(row?.dataset.routeRow){const id=row.dataset.routeRow,v=route(id);if(!v)return;add('Редагувати маршрут',()=>openModal('route',v,true));if(edit){add(T('Додати препарат'),()=>openModal('product',{routeId:id}));add(T('Вставити препарат'),()=>{chooseRoute(id);pasteBlock()},!productClipboard||routeIsHidden(id))}add(collapsed.has(id)?'Розгорнути маршрут':'Згорнути маршрут',()=>{collapsed.has(id)?collapsed.delete(id):collapsed.add(id);render()});add(routeIsHidden(id)?'Показати блоки маршруту':'Приховати блоки маршруту',()=>toggleRouteVisibility(id));
+ }else if(axis)add('Встановити каретку',()=>cursorFromX(x));
+ if(selectedBlocks.size||selectedProduct)add('Зняти виділення',()=>{selectedBlocks.clear();selectedBlock=null;selectedProduct=null;pasteTarget=null;routePasteTarget=null;updateSelection()});
+ if(edit)add('Скасувати останню дію',()=>$('undo').click(),$('undo').disabled);
+ if(!items.length)return;const menu=document.createElement('div');calendarMenu=menu;menu.setAttribute('role','menu');menu.style.cssText='position:fixed;z-index:10000;min-width:205px;max-width:calc(100vw - 12px);max-height:calc(100vh - 12px);overflow:auto;background:white;border:1px solid #b9ccd9;border-radius:8px;box-shadow:0 6px 24px #13293a33;padding:4px;display:flex;flex-direction:column;gap:2px';
+ for(const item of items){const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.textContent=item.label;b.disabled=item.disabled;b.style.cssText='text-align:left;border:0;border-radius:4px;padding:7px 10px;font-size:12px;color:'+(item.danger?'#bc4035':'#234459')+';background:white';b.onpointerenter=()=>{if(!b.disabled)b.style.background='#e7f0f5'};b.onpointerleave=()=>b.style.background='white';b.onclick=()=>{closeCalendarMenu();item.action()};menu.append(b)}
+ document.body.append(menu);const rect=menu.getBoundingClientRect();menu.style.left=Math.max(4,Math.min(x,innerWidth-rect.width-4))+'px';menu.style.top=Math.max(4,Math.min(e.clientY,innerHeight-rect.height-4))+'px';
+});
+
 function beginPointerDrag(e){
  if(!canEditPlan())return;
  if(e.button!==0||pending||loading||!currentUser||drag)return;

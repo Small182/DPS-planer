@@ -263,6 +263,7 @@ function change(fn,{cascade=state.dependencies===true}={}){if(!currentUser||pend
 let seriesIndex=new Map();
 function seriesEntry(e,i=1){return seriesIndex.get(e.id)?.[i-1]}
 function blockLabel(e){const seq=seriesIndex.get(e.id),ordinal=seq?.length?(seq.length===1?String(seq[0].ordinal):seq.map(x=>x.ordinal).join(','))+' ':e.count+' ';return (['transfer','repair','idle','audit'].includes(e.kind)?'':ordinal)+names[e.kind]+(state.productionMode==='both'&&!['repair','idle','audit'].includes(e.kind)?' · '+(stageOf(e)==='packing'?'Пакування':'Наповнення'):'')}
+function compactSeriesLabel(e){if(!M.numberedKind(e.kind))return '';const seq=seriesIndex.get(e.id),ordinals=seq?.length?seq.map(x=>x.ordinal).join(','):String(e.count);return ordinals+' '+({dps:'Д',commercial:'П',aps:'А'}[e.kind])}
 function monthLabel(s){return s?s.slice(5,7)+'.'+s.slice(0,4):'—'}
 function targetStatus(p,ds){if(!p.target)return {status:'',event:null};if(!ds.length)return {status:'missing',event:null};const goal=p.target.slice(0,7);if(ds.some(e=>e.start.slice(0,7)===goal))return {status:'met',event:null};const first=ds.slice().sort((a,b)=>a.start.localeCompare(b.start))[0];return {status:first.start.slice(0,7)>goal?'late':'early',event:first}}
 
@@ -346,23 +347,24 @@ function processSegments(e,clip){
 }
 // Keep the type initial, not a truncated count, when a calendar block is narrow.
 let blockLabelMeasure=null;
-function adaptiveBlockLabel(full,initial,width,padding=2){
+function adaptiveBlockLabel(full,initial,width,padding=2,seriesShort=''){
  if(!blockLabelMeasure){blockLabelMeasure=document.createElement('canvas').getContext('2d');if(blockLabelMeasure)blockLabelMeasure.font='700 13px system-ui,-apple-system,sans-serif'}
  const measure=text=>blockLabelMeasure?blockLabelMeasure.measureText(text).width:Array.from(text).length*8;
  const short=Array.from(String(initial||full).trim())[0]?.toLocaleUpperCase('uk-UA')||'';
  const available=Math.max(0,width-2-2*padding);
  if(measure(full)<=available)return {text:full,compact:false};
+ if(seriesShort){const compactWidth=Math.max(1,measure(seriesShort)),availableCompact=Math.max(0,width-2);return {text:seriesShort,compact:true,fontSize:Math.max(8,Math.min(13,Math.floor(13*availableCompact/compactWidth)))}}
  return {text:short,compact:true};
 }
-function calendarLabelSpan(full,initial,width,padding=2){
- const v=adaptiveBlockLabel(full,initial,width,padding);
- return '<span'+(v.compact?' class="compact-block-label"':'')+'>'+esc(v.text)+'</span>';
+function calendarLabelSpan(full,initial,width,padding=2,seriesShort=''){
+ const v=adaptiveBlockLabel(full,initial,width,padding,seriesShort);
+ return '<span'+(v.compact?' class="compact-block-label"':'')+(v.fontSize?' style="font-size:'+v.fontSize+'px"':'')+'>'+esc(v.text)+'</span>';
 }
 function plannedBlockContent(e,clip,label){
- const result=processSegments(e,clip),width=(clip.stop-clip.start)/1440*px,padding=['years','months'].includes(zoomMode(px))?2:8;if(!result)return calendarLabelSpan(label,names[e.kind],width,padding);if(result.overflow)return calendarLabelSpan(label+' · операції',names[e.kind],width,padding);
+ const result=processSegments(e,clip),width=(clip.stop-clip.start)/1440*px,padding=['years','months'].includes(zoomMode(px))?2:8;if(!result)return calendarLabelSpan(label,names[e.kind],width,padding,compactSeriesLabel(e));if(result.overflow)return calendarLabelSpan(label+' · операції',names[e.kind],width,padding,compactSeriesLabel(e));
  return result.parts.map(p=>{const info=seriesEntry(e,p.series),serial=info?.number||(info?String(info.ordinal):String(p.series)),segment=p.division?p.name+' · '+serial+'/'+p.division:p.name;const title=label+' · '+(e.kind==='aps'?'APS':T('Серія'))+' '+serial+' · '+segment+' · '+M.duration(p.minutes)+' · '+M.at(p.start).replace('T',' ')+' – '+M.at(p.end).replace('T',' ');return '<div class="process-segment'+(p.index%2?' alternate':'')+(p.index===0?' cycle-start':'')+'" style="left:'+p.left+'%;width:'+p.width+'%" title="'+esc(title)+'"><span>'+esc(segment+' · '+(p.minutes%60?M.duration(p.minutes).replace(/^0 год /,'').replace(/^0/,''):Math.floor(p.minutes/60)+' год'))+'</span></div>'}).join('');
 }
-function actualMarkup(e,base,px,slot=0,route=false){const range=actualRange(e);if(!showFact||!range)return '';const clip=clipCalendarSpan(day(range.start)*1440,(day(range.end)+1)*1440);if(!clip)return '';const label=names[e.kind]+' · Факт',title=label+' · '+fmt(range.start)+'–'+(range.ongoing?'у роботі':fmt(range.end))+' · '+(owner(e)?.name||'')+(e.note?' · '+e.note:'');return '<div class="actual-bar '+e.kind+(route?' route-actual':'')+(range.ongoing?' ongoing':'')+'" '+(route?'':'data-actual="'+esc(e.id)+'"')+' style="'+clip.style+';top:'+(route?0:3+slot*32)+'px" title="'+esc(title)+'">'+(route?'<span class="actual-chip" data-actual="'+esc(e.id)+'" title="'+esc(title)+'">'+esc(adaptiveBlockLabel(label,names[e.kind],(clip.stop-clip.start)/1440*px,2).text)+'</span>':calendarLabelSpan(label,names[e.kind],(clip.stop-clip.start)/1440*px,6))+'</div>'}
+function actualMarkup(e,base,px,slot=0,route=false){const range=actualRange(e);if(!showFact||!range)return '';const clip=clipCalendarSpan(day(range.start)*1440,(day(range.end)+1)*1440);if(!clip)return '';const label=blockLabel(e)+' · Факт',title=label+' · '+fmt(range.start)+'–'+(range.ongoing?'у роботі':fmt(range.end))+' · '+(owner(e)?.name||'')+(e.note?' · '+e.note:'');return '<div class="actual-bar '+e.kind+(route?' route-actual':'')+(range.ongoing?' ongoing':'')+'" '+(route?'':'data-actual="'+esc(e.id)+'"')+' style="'+clip.style+';top:'+(route?0:3+slot*32)+'px" title="'+esc(title)+'">'+(route?'<span class="actual-chip" data-actual="'+esc(e.id)+'" title="'+esc(title)+'">'+esc(adaptiveBlockLabel(label,names[e.kind],(clip.stop-clip.start)/1440*px,2,compactSeriesLabel(e)).text)+'</span>':calendarLabelSpan(label,names[e.kind],(clip.stop-clip.start)/1440*px,6,compactSeriesLabel(e)))+'</div>'}
 
 try{const saved=Number(localStorage.getItem('dps-calendar-zoom'));if(saved>=ZOOM_MIN&&saved<=ZOOM_MAX)calendarZoom=saved===34?26:saved}catch{}
 function updateZoomControl(){const select=$('zoom'),exact=ZOOM_PRESETS.find(n=>Math.abs(n-calendarZoom)<.0001);if(exact!==undefined)select.value=String(exact);else{const opt=select.querySelector('[value="custom"]');opt.textContent=zoomLabels[zoomMode(calendarZoom)];select.value='custom'}}

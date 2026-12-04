@@ -246,3 +246,14 @@ body.touch-input:not(.phone-layout) .row[data-product-row] .left .mini{width:36p
 .mobile-compact .mobile-monthbar button{margin:0;min-width:0;justify-self:stretch}
 .mobile-compact .mobile-monthbar #mobileToday{padding:0 6px}
 @media(max-width:350px){.mobile-compact .mobile-monthbar{grid-template-columns:32px minmax(0,1fr) 32px max-content 32px;gap:3px}.mobile-compact #mobilePrev,.mobile-compact #mobileNext,.mobile-compact #mobileFilterToggle{width:32px;min-width:32px}.mobile-compact .mobile-monthbar #mobileMonthLabel{font-size:12px}}
+
+/* Equal outside dimensions and optically centered navigation icons. */
+body.phone-layout.mobile-compact #mobileAgenda .mobile-monthbar{--month-control:36px;grid-template-columns:var(--month-control) minmax(0,1fr) var(--month-control) max-content var(--month-control);grid-auto-rows:var(--month-control);align-items:stretch;gap:4px}
+body.phone-layout.mobile-compact #mobileAgenda .mobile-monthbar>label,
+body.phone-layout.mobile-compact #mobileAgenda .mobile-monthbar>button{box-sizing:border-box;display:flex;align-items:center;justify-content:center;height:var(--month-control);min-height:var(--month-control);max-height:var(--month-control);margin:0;border-width:1px;border-style:solid;border-radius:7px;line-height:1;align-self:stretch}
+body.phone-layout.mobile-compact #mobileAgenda .mobile-monthbar>label{padding:0;min-width:0}
+body.phone-layout.mobile-compact #mobileAgenda .mobile-monthbar>button:not(#mobileToday){width:var(--month-control);min-width:var(--month-control);max-width:var(--month-control);padding:0;flex:none}
+body.phone-layout.mobile-compact #mobileAgenda .mobile-monthbar>button>svg{display:block;width:20px;height:20px;flex:none;margin:0}
+body.phone-layout.mobile-compact #mobileAgenda .mobile-monthbar #mobileMonthLabel{line-height:1.2;margin:0;padding:0 4px}
+body.phone-layout.mobile-compact #mobileAgenda .mobile-monthbar #mobileToday{padding:0 6px;white-space:nowrap;line-height:1}
+@media(max-width:350px){body.phone-layout.mobile-compact #mobileAgenda .mobile-monthbar{--month-control:34px;gap:3px}}

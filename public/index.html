@@ -241,13 +241,27 @@ dialog .modal>h2,dialog .help-head{cursor:move;touch-action:none;user-select:non
 .registry-popup[hidden]{display:none!important}
 .registry-popup button{background:#fff;text-align:left;border:0;border-radius:4px;padding:8px;white-space:normal;overflow-wrap:anywhere;font-size:13px}
 .registry-popup button:hover,.registry-popup button:focus{background:#e5eff5}
-#fieldRegistryDialog{width:min(640px,96vw)}
-#fieldRegistryDialog .modal{display:flex;flex-direction:column;gap:9px}
-#registryList{max-height:min(48dvh,440px);overflow:auto}
-.registry-entry{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:5px;padding:6px 0;border-bottom:1px solid #e3ebef}
-.registry-entry .registry-select{display:flex;flex-direction:column;align-items:flex-start;min-width:0;overflow-wrap:anywhere;white-space:normal;text-align:left}
-.registry-entry small{font-size:11px;color:#617a8a}
-.registry-entry .registry-delete{color:#a5352c}
+#fieldRegistryDialog{width:min(420px,94vw)}
+#fieldRegistryDialog .modal{display:flex;flex-direction:column;gap:6px;padding:12px 14px;font-size:12px}
+#fieldRegistryDialog h2{font-size:15px;margin:0 0 3px}
+#fieldRegistryDialog input{font-size:12px;padding:5px 7px;min-height:28px}
+#fieldRegistryDialog .actions{margin-top:3px;gap:5px}
+#fieldRegistryDialog .actions button{font-size:11px;padding:5px 8px;min-height:26px}
+#registryList{max-height:min(50dvh,420px);overflow:auto;font-size:12px}
+.registry-entry{display:flex;align-items:center;gap:2px;min-height:25px;padding:1px 4px;border-bottom:1px solid #e9eef2;border-radius:3px}
+.registry-entry:hover,.registry-entry:focus-within{background:#edf4f7}
+.registry-entry .registry-select{display:block;flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;padding:3px 2px;border:0;background:transparent;color:#25475c;font-size:12px;font-weight:400;line-height:18px;min-height:0}
+.registry-entry .registry-row-action{display:inline-flex;align-items:center;justify-content:center;flex:0 0 21px;width:21px;height:21px;min-height:0;padding:0;background:transparent;border:0;border-radius:3px;color:#426a82;opacity:0;pointer-events:none;transition:opacity .12s}
+.registry-entry:hover .registry-row-action,.registry-entry:focus-within .registry-row-action,.registry-row-action:focus-visible{opacity:1;pointer-events:auto}
+.registry-entry .registry-row-action:hover{background:#dce9ef}
+.registry-entry .registry-delete{color:#bd3d36}
+.registry-entry .registry-delete:hover{background:#fbe4e2}
+#registryNewRow{display:flex;gap:3px;align-items:center}
+#registryNewRow[hidden]{display:none!important}
+#registryNewValue{flex:1;min-width:0}
+#registryNewRow button{padding:3px 7px;min-height:26px;font-size:13px}
+#registryNewCancel{color:#bd3d36}
+@media(hover:none){.registry-entry .registry-row-action{opacity:1;pointer-events:auto}}
 #unsavedDialog{width:min(440px,94vw)}
 #unsavedDialog .actions{flex-wrap:wrap}
 body.read-only #grid .row-grip,body.read-only #grid [data-add],body.read-only #grid [data-aps]{display:none}
@@ -838,4 +852,4 @@ $('import').onclick=()=>{if(!currentUser||pending||loading)return;if(!state.rout
 $('nomenclatureFile').onclick=()=>$('file').click();$('nomenclatureCancel').onclick=()=>$('nomenclatureImport').close();$('nomenclatureImport').addEventListener('close',()=>{nomenclatureGeneration++;nomenclatureRows=[];nomenclatureBook=null});$('nomenclatureSheet').onchange=readNomenclatureSheet;$('nomenclatureColumn').onchange=$('nomenclatureRoute').onchange=refreshNomenclaturePreview;$('nomenclatureHeader').onchange=nomenclatureColumns;
 $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f)return;const token=++nomenclatureGeneration;$('nomenclatureSave').disabled=true;$('nomenclatureError').textContent='';$('nomenclatureFilename').textContent=f.name;$('nomenclaturePreview').textContent='Читання файлу…';try{let book;if(/\.xlsx$/i.test(f.name))book=await NomenclatureImport.workbook(f);else{if(f.size>20*1024*1024)throw Error('Максимальний розмір файлу — 20 МБ');const rows=NomenclatureImport.csv(await f.text());book={sheets:[{name:f.name}],read:async()=>rows}}if(token!==nomenclatureGeneration)return;nomenclatureBook=book;$('nomenclatureSheet').replaceChildren(...book.sheets.map((s,i)=>{const o=document.createElement('option');o.value=i;o.textContent=s.name;return o}));await readNomenclatureSheet()}catch(e){if(token===nomenclatureGeneration){nomenclatureRows=[];$('nomenclatureError').textContent=e.message}}};
 $('nomenclatureForm').onsubmit=e=>{e.preventDefault();if(nomenclaturePlan!==planId||pending||loading||!currentUser)return;try{const rid=$('nomenclatureRoute').value;if(!route(rid))throw Error('Маршрут недоступний');const result=NomenclatureImport.items(nomenclatureRows,Number($('nomenclatureColumn').value),$('nomenclatureHeader').checked,rid,state.products);if(!result.items.length)return;change(()=>state.products.push(...result.items.map(p=>({...p,id:uid()}))),{cascade:false});collapsed.delete(rid);$('nomenclatureImport').close();render()}catch(err){$('nomenclatureError').textContent=err.message}};
-</script><script src="/responsive-planner.js?v=fact-time-1"></script><script src="/nomenclature-import.js?v=1"></script><script src="/online.js?v=permissions-2"></script><script src="/dialog-tools.js?v=2"></script></body></html>
+</script><script src="/responsive-planner.js?v=fact-time-1"></script><script src="/nomenclature-import.js?v=1"></script><script src="/online.js?v=permissions-2"></script><script src="/dialog-tools.js?v=3"></script></body></html>

@@ -720,7 +720,7 @@ window.addEventListener('pointermove',e=>{
  e.preventDefault();paintMarquee(m);
 },{capture:true,passive:false});
 $('board').addEventListener('scroll',()=>{if(marquee?.active)paintMarquee(marquee)},{passive:true});
-window.addEventListener('pointerup',e=>{if(marquee?.pointer!==e.pointerId)return;if(marquee.active){paintMarquee(marquee);suppressClickUntil=Date.now()+350}clearMarquee()},true);
+window.addEventListener('pointerup',e=>{if(marquee?.pointer!==e.pointerId)return;if(marquee.active){paintMarquee(marquee);suppressClickUntil=Date.now()+350}else if(!marquee.add&&(selectedBlocks.size||selectedProduct)){selectedBlocks.clear();selectedBlock=null;selectedProduct=null;pasteTarget=null;routePasteTarget=null;updateSelection()}clearMarquee()},true);
 window.addEventListener('pointercancel',e=>{if(marquee?.pointer===e.pointerId)clearMarquee(true)},true);
 window.addEventListener('blur',()=>{clearMarquee(true);closeCalendarMenu()});
 document.addEventListener('pointerdown',e=>{if(calendarMenu&&!calendarMenu.contains(e.target))closeCalendarMenu()},true);

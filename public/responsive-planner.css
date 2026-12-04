@@ -257,3 +257,46 @@ body.phone-layout.mobile-compact #mobileAgenda .mobile-monthbar>button>svg{displ
 body.phone-layout.mobile-compact #mobileAgenda .mobile-monthbar #mobileMonthLabel{line-height:1.2;margin:0;padding:0 4px}
 body.phone-layout.mobile-compact #mobileAgenda .mobile-monthbar #mobileToday{padding:0 6px;white-space:nowrap;line-height:1}
 @media(max-width:350px){body.phone-layout.mobile-compact #mobileAgenda .mobile-monthbar{--month-control:34px;gap:3px}}
+
+/* Phone graph: compact action groups; desktop and agenda keep their own layouts. */
+#mobileGraphTools[hidden],.mobile-graph-product,.mobile-graph-route{display:none!important}
+body.mobile-graph #calendarTools,body.mobile-graph #calendarPeriodTools,body.mobile-graph .calendar-footer{display:none!important}
+body.mobile-graph #mobileGraphTools:not([hidden]){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;flex:0 0 auto}
+body.mobile-graph #mobileGraphTools button{display:flex;align-items:center;justify-content:center;gap:4px;padding:4px 2px;font-size:11px;line-height:1;min-width:0;height:34px;min-height:34px;white-space:nowrap}
+body.mobile-graph #mobileGraphTools button svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+body.mobile-graph #mobileGraphNames[aria-pressed=true]{background:#17364b;border-color:#17364b;color:white}
+body.mobile-graph{--left:112px}
+body.mobile-graph.mobile-graph-narrow{--left:34px}
+body.mobile-graph #board{height:auto;min-height:0;flex:1 1 0;overflow:auto}
+body.mobile-graph #board .left{width:var(--left);flex:0 0 var(--left);min-width:0;max-width:var(--left);padding:2px 4px;gap:3px}
+body.mobile-graph #board .heads .left,body.mobile-graph #board .row[data-product-row] .left{display:flex;align-items:center}
+body.mobile-graph #board .left .target,body.mobile-graph #board .left .target-heading,body.mobile-graph #board .left .row-grip,body.mobile-graph #board .left .name,body.mobile-graph #board .left .mini:not([data-collapse]){display:none!important}
+body.mobile-graph #board .heads .product-heading{font-size:0;line-height:1.2;overflow:hidden}
+body.mobile-graph #board .heads .product-heading::after{content:'Номенклатура';font-size:10px;font-weight:700;white-space:nowrap}
+body.mobile-graph #board .row .left .mobile-graph-product,body.mobile-graph #board .row .left .mobile-graph-route{display:flex!important;align-items:center;gap:3px;min-width:0;flex:1 1 0;min-height:32px;height:100%;max-height:48px;padding:2px 0;background:transparent;border:0;border-radius:0;color:#29475c;text-align:left;font-size:10px;line-height:1.25;overflow:hidden}
+body.mobile-graph .graph-product-index{display:none}
+body.mobile-graph .graph-product-name,body.mobile-graph #board .mobile-graph-route{display:-webkit-box!important;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+body.mobile-graph #board .row.route .left .mini[data-collapse]{display:flex;align-items:center;justify-content:center;min-width:23px;width:23px;height:29px;min-height:29px;padding:0;border:0;background:transparent;font-size:16px}
+body.mobile-graph.mobile-graph-narrow #board .heads .product-heading::after{content:'№';font-size:13px}
+body.mobile-graph.mobile-graph-narrow #board .row .left .mobile-graph-route,body.mobile-graph.mobile-graph-narrow .graph-product-name{display:none!important}
+body.mobile-graph.mobile-graph-narrow #board .row .left .mobile-graph-product{justify-content:center;font-size:12px}
+body.mobile-graph.mobile-graph-narrow .graph-product-index{display:inline}
+body.mobile-graph #board .row.route .left{justify-content:flex-start}
+body.mobile-graph #board .row{min-height:36px}
+.mobile-graph-field{display:flex;flex-direction:column;gap:4px;padding:7px 10px;font-size:12px;color:#526a7c}
+.mobile-graph-field input,.mobile-graph-field select{width:100%;min-width:0;font-size:16px}
+.mobile-graph-legend{padding:9px 12px;display:flex;flex-wrap:wrap;gap:8px;font-size:12px}
+@media(orientation:landscape) and (max-height:500px){
+ body.mobile-graph.signed-in>header{padding:2px max(8px,env(safe-area-inset-right)) 2px max(8px,env(safe-area-inset-left));min-height:30px;gap:4px}
+ body.mobile-graph header h1{font-size:14px}
+ body.mobile-graph #mobileMainMenu{height:30px;min-height:30px;width:32px;min-width:32px}
+ body.mobile-graph.signed-in>main{padding:3px max(5px,env(safe-area-inset-right)) 3px max(5px,env(safe-area-inset-left));gap:3px}
+ body.mobile-graph .plan-toolbar{grid-template-columns:minmax(0,1fr) auto;gap:4px;margin:0}
+ body.mobile-graph .plan-toolbar>.view-tabs{display:none}
+ body.mobile-graph #planSelect{grid-column:1;grid-row:1;height:30px;min-height:30px;padding:2px 6px;font-size:13px}
+ body.mobile-graph #mobileViewToggle{grid-column:2;grid-row:1;height:30px;min-height:30px;padding:2px 8px;font-size:12px}
+ body.mobile-graph #mobileGraphTools button{height:30px;min-height:30px}
+ body.mobile-graph{--left:150px}
+ body.mobile-graph.mobile-graph-narrow{--left:34px}
+ body.mobile-graph #board .heads{height:50px;flex:none}
+}

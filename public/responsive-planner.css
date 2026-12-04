@@ -209,3 +209,30 @@ body.touch-input:not(.phone-layout) .row[data-product-row] .left .mini{width:36p
 .phone-layout #dialog .process-row button{min-height:38px}
 .phone-layout #dialog .modal .actions{bottom:-10px}
 @media(max-height:500px) and (orientation:landscape){.mobile-compact #mobileAgenda{gap:3px}.mobile-compact .mobile-monthbar label{flex-direction:row;justify-content:center}.mobile-compact .mobile-monthbar button{min-height:32px}.mobile-compact .mobile-subhead .view-tabs button{min-height:30px}.mobile-compact .mobile-actions .primary{min-height:32px}}
+
+/* Compact phone controls, keeping 16px text inputs to avoid iOS focus zoom. */
+.phone-layout #mobileMainMenu{background:transparent;border:0;box-shadow:none;color:#fff;border-radius:0;padding:0;width:40px;height:40px}
+.phone-layout #mobileMainMenu:hover,.phone-layout #mobileMainMenu:active{background:transparent;color:#fff}
+.mobile-compact #mobileMonthLabel{display:none}
+.mobile-compact .mobile-monthbar{align-items:center;gap:4px;padding:4px}
+.mobile-compact .mobile-monthbar label{flex:1 1 0;min-width:0;display:block}
+.mobile-compact .mobile-monthbar #mobileMonth{display:block;width:100%;max-width:none;height:36px;min-height:36px;margin:0;padding:0 4px;font-size:16px;text-align:center;box-sizing:border-box}
+.mobile-compact .mobile-monthbar #mobileMonth::-webkit-date-and-time-value{margin:0;min-height:0;text-align:center}
+.mobile-compact .mobile-monthbar button{height:36px;min-height:36px;min-width:36px;box-sizing:border-box;padding:0 6px}
+.mobile-compact #mobileFilterToggle,.mobile-compact #mobilePrev,.mobile-compact #mobileNext{width:36px;flex:0 0 36px;padding:0}
+.mobile-compact #mobileToday{flex:0 0 auto;white-space:nowrap;font-size:12px}
+.phone-layout .plan-toolbar>.view-tabs,.mobile-compact .mobile-subhead .view-tabs{padding:3px;gap:3px}
+.phone-layout .plan-toolbar>.view-tabs button,.mobile-compact .mobile-subhead .view-tabs button,.phone-layout #mobileViewToggle{height:36px;min-height:36px;padding:4px 9px}
+.phone-layout #planSelect{height:36px;min-height:36px;padding:4px 8px}
+.phone-layout #dialog .modal input:not([type=checkbox]):not([type=radio]):not([type=hidden]),.phone-layout #dialog .modal select{height:34px;min-height:34px;padding:4px 7px;font-size:16px;box-sizing:border-box}
+.phone-layout #dialog .modal textarea{min-height:48px;padding:6px 7px;font-size:16px}
+.phone-layout #dialog .modal .registry-input-wrap{align-items:center;gap:4px}
+.phone-layout .modal .registry-input-wrap>.registry-more,.phone-layout #dialog .modal .registry-input-wrap>.registry-more{width:34px;height:34px;min-width:34px;min-height:34px;max-height:34px;flex:0 0 34px;padding:0;display:inline-flex;align-items:center;justify-content:center;line-height:1;border-radius:6px;box-sizing:border-box}
+.phone-layout #dialog .trace-row{gap:5px;padding:19px 8px 8px}
+.phone-layout #dialog .trace-row .trace-field{gap:2px;font-size:12px}
+.phone-layout #dialog .trace-row .trace-field input{height:34px;min-height:34px}
+.phone-layout #dialog .trace-row[data-trace-kind="materials"]>.trace-remove,.phone-layout #dialog .trace-row[data-trace-kind="raw"]>.trace-remove{position:absolute;top:0;right:4px;width:24px;height:22px;min-width:24px;min-height:22px;max-height:22px;padding:0;line-height:1;border:0;background:transparent;display:flex;align-items:center;justify-content:center;font-size:19px;z-index:2}
+.phone-layout #dialog .trace-row .trace-field:first-child{padding-top:3px}
+.phone-layout #dialog .trace-row .trace-field:first-child>.registry-input-wrap{margin-top:0}
+.phone-layout #dialog .process-row .proc-hours,.phone-layout #dialog .process-row .proc-mins,.phone-layout #dialog .process-row button{min-height:34px}
+.phone-layout #dialog .modal .actions>button{min-height:36px;padding:6px 9px}

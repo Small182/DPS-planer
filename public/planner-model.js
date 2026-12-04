@@ -41,7 +41,7 @@ globalThis.PlannerModel=(()=>{
   for(const e of list){const b=bounds(e),n=repetitions(e);for(const d of e.seriesDetails||[]){if(!d.number)continue;const year=iso(Math.floor((b.start+Math.floor((b.end-b.start)*(d.index-1)/n))/1440)).slice(0,4),k=key(e,year);if(!reserved.has(k))reserved.set(k,new Set());reserved.get(k).add(d.number.toLocaleUpperCase('uk'))}}
   for(const e of list){const b=bounds(e),n=repetitions(e),items=[],owner=e.scope+'|'+e.ownerId,ordKey=owner+'|'+e.kind,manual=new Map((e.seriesDetails||[]).map(d=>[d.index,d.number]));for(let i=1;i<=n;i++){
     const start=b.start+Math.floor((b.end-b.start)*(i-1)/n),stop=b.start+Math.ceil((b.end-b.start)*i/n),year=iso(Math.floor(start/1440)).slice(0,4),k=key(e,year);let ordinal;
-    if(e.kind==='aps'){const completed=n===1&&e.actualEnd?day(e.actualEnd)*1440:precise(e)?stop:Math.floor((stop-1)/1440)*1440;let cycle=aps.get(owner);if(!cycle||start>=cycle.expires){cycle={count:0,expires:addMonthsMinute(completed,6)};aps.set(owner,cycle)}ordinal=++cycle.count}
+    if(e.kind==='aps'){const actual=e.actualEnd&&e.actualStart?actualBounds(e):null,completed=actual?(n===1?actualCompletion(e):e.actualStartTime&&e.actualEndTime?actual.start+Math.ceil((actual.end-actual.start)*i/n):Math.floor((actual.start+Math.ceil((actual.end-actual.start)*i/n)-1)/1440)*1440):precise(e)?stop:Math.floor((stop-1)/1440)*1440;let cycle=aps.get(owner);if(!cycle||start>=cycle.expires){cycle={count:0,expires:addMonthsMinute(completed,6)};aps.set(owner,cycle)}ordinal=++cycle.count}
     else{const okey=ordKey;ordinal=(ord.get(okey)||0)+1;ord.set(okey,ordinal)}
     const prefixKey=owner+'|'+(e.kind==='aps'?'aps':'production');let seq=annual.get(k);if(!seq){seq={next:1,...(ownerPrefixes.get(prefixKey)||{prefix:'',numeric:false})};annual.set(k,seq)}
     const explicit=manual.get(i)||'',match=explicit.match(/^(\p{L}{2})(\d+)(\d)$/u);let number=explicit;
@@ -51,7 +51,22 @@ globalThis.PlannerModel=(()=>{
    }out.set(e.id,items)
   }return out;
  }
- function copyTrace(e){const out=JSON.parse(JSON.stringify(e));delete out.actualStart;delete out.actualEnd;if(out.seriesDetails)out.seriesDetails=out.seriesDetails.map(d=>({index:d.index,raw:(d.raw||[]).map(r=>({...r,lot:'',analysis:''})),fills:(d.fills||[]).map(f=>({...f,materials:f.materials.map(r=>({...r,lot:'',analysis:''}))}))}));return out}
+ function actualFields(e){
+  const out={};for(const side of ['Start','End']){const date=e['actual'+side]??'',time=e['actual'+side+'Time']??'';
+   if(date){if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<'2020-01-01'||date>'2099-12-31'||!Number.isFinite(day(date))||iso(day(date))!==date)throw Error('Некоректна фактична дата');out['actual'+side]=date}
+   if(time!==''){if(!date)throw Error('Для фактичного часу вкажіть дату');clock(time);out['actual'+side+'Time']=time}
+  }
+  if(out.actualEnd){if(!out.actualStart)throw Error('Фактичне завершення потребує початку');const b=actualBounds(out);if(b.end<=b.start)throw Error('Фактичне завершення має бути пізніше початку')}
+  return out
+ }
+ function kyivMinute(now=new Date()){const date=now.toLocaleDateString('sv-SE',{timeZone:'Europe/Kyiv'}),t=now.toLocaleTimeString('en-GB',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});return day(date)*1440+clock(t)}
+ function actualBounds(e,now=kyivMinute()){
+  if(!e.actualStart)return null;const start=day(e.actualStart)*1440+(e.actualStartTime?clock(e.actualStartTime):0),end=e.actualEnd?day(e.actualEnd)*1440+(e.actualEndTime?clock(e.actualEndTime):1440):Math.max(start+1,now);
+  return {start,end,ongoing:!e.actualEnd}
+ }
+ function actualLabel(e,side){const d=e['actual'+side],t=e['actual'+side+'Time'];return d?d+(t?' '+t:''):''}
+ function actualCompletion(e){return e.actualEnd?day(e.actualEnd)*1440+(e.actualEndTime?clock(e.actualEndTime):0):null}
+ function copyTrace(e){const out=JSON.parse(JSON.stringify(e));delete out.actualStart;delete out.actualEnd;delete out.actualStartTime;delete out.actualEndTime;if(out.seriesDetails)out.seriesDetails=out.seriesDetails.map(d=>({index:d.index,raw:(d.raw||[]).map(r=>({...r,lot:'',analysis:''})),fills:(d.fills||[]).map(f=>({...f,materials:f.materials.map(r=>({...r,lot:'',analysis:''}))}))}));return out}
  function clock(t){if(typeof t!=='string'||!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t))throw Error('Вкажіть час початку');return Number(t.slice(0,2))*60+Number(t.slice(3))}
  function time(m){const n=((m%1440)+1440)%1440;return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')}
  function total(s){return steps(s).reduce((a,b)=>a+b.minutes,0)}
@@ -83,5 +98,5 @@ globalThis.PlannerModel=(()=>{
  }
  function shiftGroup(plan,ids,delta,cascadeEnabled){const selected=new Set(ids),thresholds=new Map(),productRoutes=new Map(plan.products.map(p=>[p.id,p.routeId]));if(cascadeEnabled)for(const e of plan.events){if(!selected.has(e.id))continue;const at=bounds(e).end;for(const r of eventRoutes(e,plan,productRoutes))thresholds.set(r,Math.min(thresholds.get(r)??Infinity,at))}let shifted=0;for(const e of plan.events){const start=bounds(e).start,r=eventRoutes(e,plan,productRoutes)[0];if(selected.has(e.id)||(cascadeEnabled&&e.kind!=='audit'&&thresholds.has(r)&&start>=thresholds.get(r))){Object.assign(e,shift(e,start+delta));shifted++}}return shifted;
  }
- return {setVocabulary,term,processLabels,fillingDivisions,traceFields,defaultMaterials,materialQuantity,materialReserve,divisionQuantity,numberedKind,serialInfo,copyTrace,auditRoutes,auditFields,eventRoutes,shiftGroup,routeOnly,scopeAllowed,routeDowntime,cascade,repetitions,processDuration,precise,timedFields,forms,formFields,formUnits,inferForm,inferCharacteristic,names,defaults,all,routeKinds,processNames,kinds,steps,clock,time,total,at,advanced,bounds,derive,shift,duration,label,day,iso};
+ return {setVocabulary,term,processLabels,fillingDivisions,traceFields,defaultMaterials,materialQuantity,materialReserve,divisionQuantity,numberedKind,serialInfo,actualFields,actualBounds,actualCompletion,actualLabel,kyivMinute,copyTrace,auditRoutes,auditFields,eventRoutes,shiftGroup,routeOnly,scopeAllowed,routeDowntime,cascade,repetitions,processDuration,precise,timedFields,forms,formFields,formUnits,inferForm,inferCharacteristic,names,defaults,all,routeKinds,processNames,kinds,steps,clock,time,total,at,advanced,bounds,derive,shift,duration,label,day,iso};
 })();

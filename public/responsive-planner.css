@@ -308,3 +308,24 @@ body.mobile-graph #board .row{min-height:36px}
 .mobile-compact .mobile-agenda-month .mobile-day{flex:0 0 auto}
 .mobile-compact .mobile-agenda-month .mobile-empty{min-height:88px}
 .mobile-compact .mobile-agenda-month .mobile-empty-day{min-height:0;padding:12px}
+
+/* Phone drawer: category-first navigation with a separate submenu page. */
+body.phone-layout #mobileMenuDialog{position:fixed;inset:0 0 0 auto;margin:0;width:min(330px,86vw);max-width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:14px 0 0 14px;padding:0;background:#fff;overflow:hidden;box-shadow:-10px 0 32px #17364b30}
+body.phone-layout #mobileMenuDialog[open]{animation:mobile-drawer-in .2s ease-out both}
+@keyframes mobile-drawer-in{from{transform:translateX(100%)}to{transform:translateX(0)}}
+body.phone-layout #mobileMenuDialog::backdrop{background:#13293a66}
+body.phone-layout #mobileMenuDialog>.modal{display:flex;flex-direction:column;height:100%;max-height:none;padding:0;overflow:hidden}
+#mobileMenuDialog .mobile-menu-head{flex:0 0 auto;gap:6px;padding:10px max(10px,env(safe-area-inset-right)) 10px 12px;border-bottom:1px solid #dce6ed}
+#mobileMenuDialog .mobile-menu-head h2{flex:1;min-width:0;margin:0;font-size:18px;line-height:1.25;color:#17364b;outline:none}
+#mobileMenuDialog .mobile-menu-head button{display:flex;align-items:center;justify-content:center;flex:0 0 36px;width:36px;height:36px;min-height:36px;padding:0;border:0;background:transparent;box-shadow:none;outline:none;color:#29475c;border-radius:6px;-webkit-tap-highlight-color:transparent}
+#mobileMenuDialog .mobile-menu-head button:focus-visible{background:#e7eff5;outline:none}
+#mobileMenuDialog .mobile-menu-head button svg,#mobileMenuDialog .mobile-menu-chevron,#mobileMenuDialog .mobile-menu-category-icon{display:block;flex:none;width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#mobileMenuDialog .mobile-menu-chevron{width:17px;height:17px;color:#8ba0ad}
+#mobileMenuDialog #mobileMenuItems{display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;gap:10px;padding:12px max(10px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) 10px}
+#mobileMenuDialog #mobileMenuItems>section{flex:0 0 auto}
+#mobileMenuDialog #mobileMenuItems button{gap:10px;min-height:44px;padding:10px 11px}
+#mobileMenuDialog #mobileMenuItems .mobile-menu-categories button{justify-content:flex-start;font-weight:600}
+#mobileMenuDialog #mobileMenuItems .mobile-menu-category-label{flex:1;color:#29475c;font-size:14px}
+#mobileMenuDialog #mobileMenuItems .mobile-menu-category-icon{color:#275f82}
+#mobileMenuDialog #mobileMenuItems .mobile-menu-check{color:#167c70;font-size:17px}
+@media(prefers-reduced-motion:reduce){body.phone-layout #mobileMenuDialog[open]{animation:none}}

@@ -300,3 +300,11 @@ body.mobile-graph #board .row{min-height:36px}
  body.mobile-graph.mobile-graph-narrow{--left:34px}
  body.mobile-graph #board .heads{height:50px;flex:none}
 }
+
+/* Continuous month sections keep their natural height and prevent scroll jumps. */
+.mobile-compact #mobileCards{overflow-anchor:none}
+.mobile-compact .mobile-agenda-month{display:flex;flex-direction:column;gap:10px;flex:0 0 auto;min-width:0}
+.mobile-compact .mobile-agenda-month-title{margin:2px 0 0;padding:7px 9px;border-radius:7px;background:#e1ebf1;color:#17364b;font-size:13px;text-transform:capitalize}
+.mobile-compact .mobile-agenda-month .mobile-day{flex:0 0 auto}
+.mobile-compact .mobile-agenda-month .mobile-empty{min-height:88px}
+.mobile-compact .mobile-agenda-month .mobile-empty-day{min-height:0;padding:12px}

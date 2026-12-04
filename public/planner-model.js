@@ -34,7 +34,7 @@ globalThis.PlannerModel=(()=>{
  function materialReserve(base,unit){return unit==='кг'?Math.ceil(base*20-1e-8)/1000:Math.ceil(base*2/100-1e-9)}
  function divisionQuantity(total,n,i){if(!Number.isSafeInteger(total)||total<0||!Number.isInteger(n)||n<1||i<1||i>n)return null;return Math.floor(total/n)+(i<=total%n?1:0)}
  function addMonthsMinute(minute,months){const d=new Date(Math.floor(minute/1440)*86400000),t=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+months,1)),last=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,0)).getUTCDate();return Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),Math.min(last,d.getUTCDate()))/86400000*1440+((minute%1440)+1440)%1440}
- function numberedKind(k){return ['dps','commercial','aps'].includes(k)}
+ function numberedKind(k){return ['transfer','dps','commercial','aps'].includes(k)}
  function serialInfo(plan){
   const list=plan.events.filter(e=>numberedKind(e.kind)).sort((a,b)=>bounds(a).start-bounds(b).start||String(a.id).localeCompare(String(b.id))),out=new Map(),ord=new Map(),annual=new Map(),ownerPrefixes=new Map(),aps=new Map(),reserved=new Map();
   const key=(e,year)=>[e.scope,e.ownerId,e.kind==='aps'?'aps':'production',year].join('|');

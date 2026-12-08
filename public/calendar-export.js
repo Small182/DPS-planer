@@ -133,5 +133,57 @@ function materialsPdf(m,title){
  for(const [label,items] of [['Не розраховано — відсутні дані',d.missing],['Потребують уточнення типорозміру',d.review]])if(items.length){ensure(100);block(label+' · '+items.length,24,true,'#a5352c');for(const i of items){block(i.name+' · '+i.line+' / '+i.route,20,true);block((S.names[i.kind]||i.kind)+' · '+i.timeLabel+' · '+i.count+' сер. · '+i.reason,18,false,muted)}}
  block('APS, ДПС, трансфери й промислові серії враховано. Ремонт, простій та аудит виключено.',18,false,muted);const trace=S.traceSummary(m);if(trace.rows.length){block('Матеріали за виробниками: +2% на поділ. Це окрема деталізація; не додавати до теоретичної потреби +10%.',20,false,muted);table('Потреба за виробниками',['Матеріал','Виробник','Од.','Без запасу','+2%','Усього'],[270,246,80,182,160,174],trace.rows.map(r=>[r.name,r.manufacturer,r.unit,fmt(r.base),fmt(r.reserve),fmt(r.total)]))}if(trace.details.length){block('Деталізація за серіями та поділами',24,true,navy);for(const r of trace.details){block([r.product,r.serial,r.name,r.manufacturer].join(' · '),20,true);block([r.lot?'Серія матеріалу: '+r.lot:'',r.analysis?'Аналітичний лист: '+r.analysis:'',Number.isFinite(r.maxNorm)?'Макс. норма: '+S.nformat(r.maxNorm)+' '+r.unit+' / серію':'',fmt(r.base)+' + '+fmt(r.reserve)+' = '+fmt(r.total)+' '+r.unit].filter(Boolean).join(' · '),18,false,muted)}}for(const [title,items] of [['Матеріали з відсутніми параметрами',trace.missing],['Поділи без зазначених матеріалів',trace.unassigned]])if(items.length){block(title+' · '+items.length,22,true,'#a5352c');for(const r of items)block([r.product,r.serial,r.name,r.manufacturer,r.reason,r.expected].filter(Boolean).join(' · '),18,false,muted)}if(trace.rawRows.length){block('Потреба в сировині · максимальна норма',24,true,navy);table('Сировина',['Компонент','Виробник','Од.','Норма / серію','Серій','Усього'],[270,246,80,182,160,174],trace.rawRows.map(r=>[r.name,r.manufacturer||'—',r.unit,fmt(r.minNorm)+(r.minNorm!==r.maxNorm?'–'+fmt(r.maxNorm):''),r.series,fmt(r.total)]))}if(trace.rawMissing.length)block('Записів без норми, не врахованих у потребі: '+trace.rawMissing.length,18,false,muted);if(trace.raw.length){block('Сировина за серіями',24,true,navy);for(const r of trace.raw)block([r.product,r.serial,r.name,r.manufacturer,r.lot?'Серія: '+r.lot:'',r.analysis?'Аналітичний лист: '+r.analysis:'',Number.isFinite(r.maxNorm)?'Макс. норма: '+S.nformat(r.maxNorm)+' '+r.unit+' / серію':''].filter(Boolean).join(' · '),18,false,muted)}finish();return assemblePdf(pages,595.28,841.89);
 }
-return {xlsx,pdf,summaryPdf,materialsPdf,model,cells,sheet,hourLanes,hourlySheet}
+
+/* Print one selected batch and only the requested section of the event card. */
+function blockReportData(v,record,index,meta,pack,section){
+ const S=PlannerSummary,F=n=>Number.isFinite(n)?n.toLocaleString('uk-UA',{maximumFractionDigits:8}):'—',val=x=>String(x??'').trim()||'—',date=n=>M.at(n).replace('T',' '),duration=n=>Math.floor(n/60)+' год '+(n%60)+' хв';
+ if(!['advanced','raw','materials'].includes(section))throw Error('Невідомий розділ PDF');
+ const count=M.repetitions(v);if(!Number.isInteger(index)||index<1||index>count)throw Error('Некоректний номер серії');
+ const report={title:{advanced:'Часові межі',raw:'Сировина',materials:'Матеріали'}[section],meta:[
+  [meta.nameLabel||'Назва ЛЗ',val(meta.name)],['Маршрут',val(meta.route)],['Тип блока',val(meta.kind)],['Номер серії / APS',val(meta.serial)],['Серія в блоці',index+' із '+count],['Розмір серії',val(meta.batchSize)],['Етап виробництва',v.productionStage==='packing'?'Пакування':'Наповнення']
+ ],sections:[],notes:[]};
+ if(section==='advanced'){
+  const b=M.bounds(v);if(!Number.isSafeInteger(b.start)||!Number.isSafeInteger(b.end)||b.end<=b.start)throw Error('Перевірте часові межі блока');
+  const ops=M.processLabels(M.steps(v.operations)),total=ops.reduce((a,x)=>a+x.minutes,0);
+  report.meta.push(['Плановий початок блока',date(b.start)],['Планове завершення блока',date(b.end)]);
+  if(ops.length){let at=b.start+(index-1)*total;const first=at;const rows=ops.map((op,i)=>{const start=at;at+=op.minutes;return [String(i+1),op.displayName,date(start),date(at),duration(op.minutes)]});
+   report.meta.push(['Початок вибраної серії',date(first)],['Завершення вибраної серії',date(at)],['Тривалість серії',duration(total)]);
+   report.sections.push({title:'Технологічні операції',headers:['№','Операція','Початок','Завершення','Тривалість'],widths:[65,337,240,240,230],rows});
+  }else if(count===1){report.meta.push(['Тривалість серії',duration(b.end-b.start)]);report.notes.push('Технологічні операції не задано. Наведено часові межі блока.')}
+  else report.notes.push('Технологічні операції не задано. Точні часові межі окремої серії не визначені; наведено межі всього блока.');
+ }else if(section==='raw'){
+  const rows=(record.raw||[]).filter(r=>r.name?.trim()).map((r,i)=>[String(i+1),val(r.name),val(r.manufacturer),val(r.lot),val(r.analysis),F(r.maxNorm),val(r.unit)]);
+  report.sections.push({title:'Компоненти сировини',headers:['№','Компонент','Виробник','Серія сировини','Аналітичний №','Макс. норма / серію','Од.'],widths:[50,252,205,165,165,185,90],rows});
+ }else{
+  const divisions=M.fillingDivisions(v),total=Number.isFinite(pack.perSeries)?pack.perSeries:null;
+  for(const div of divisions){const quantity=M.divisionQuantity(total,divisions.length,div.index),materials=record.fills?.find(f=>f.operationId===div.id)?.materials||[];
+   const rows=materials.filter(r=>r.name?.trim()).map((r,i)=>{const unit=M.materialUnit(r.unit),base=r.quantity??M.materialQuantity(r,quantity),reserve=Number.isFinite(base)?M.materialReserve(base,unit):null;return [String(i+1),val(r.name),val(r.manufacturer),val(r.lot),val(r.analysis),F(r.containerNorm),F(base),val(unit),F(reserve),F(Number.isFinite(base)&&Number.isFinite(reserve)?base+reserve:null)]});
+   report.sections.push({title:div.name+' · поділ '+div.index+(quantity===null?' · кількість ємностей не визначено':' · '+F(quantity)+' ємностей / пластин'),headers:['№','Матеріал','Виробник','Серія','Аналітичний №','Норма, г/конт.','Кількість','Од.','+2%','Усього'],widths:[43,180,165,120,125,118,110,65,90,96],rows});
+  }
+  report.notes.push('Кількість — задана вручну або розрахована за параметрами вибраної серії та поділу. Запас +2% наведено окремо. «—» означає, що значення не задано або не розраховано.');
+ }
+ return report;
+}
+function blockSectionPdf(report){
+ const W=1240,H=1754,X=64,C=W-2*X,bottom=H-92,pages=[];let canvas,ctx,y,page=0;
+ function line(value,size=21,bold=false,color=ink){font(ctx,size,bold);const lines=wrapText(ctx,value,C),lh=size+5;for(const text of lines){if(y+lh>bottom){finish();begin()}font(ctx,size,bold);ctx.fillStyle=color;ctx.fillText(text,X,y);y+=lh}y+=5}
+ function begin(){canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;ctx=canvas.getContext('2d');rect(ctx,0,0,W,H,'#fff');rect(ctx,0,0,W,12,navy);y=X;page++;font(ctx,30,true);ctx.fillStyle=navy;ctx.fillText(report.title+(page>1?' · продовження':''),X,y);y+=45;if(page>1){font(ctx,18,true);const name=report.meta[0]?.[1]||'',serial=report.meta.find(r=>r[0]==='Номер серії / APS')?.[1]||'';for(const t of wrapText(ctx,name+' · '+serial,C).slice(0,4)){ctx.fillStyle=muted;ctx.fillText(t,X,y);y+=24}y+=10}}
+ function finish(){rect(ctx,X,H-62,C,1,lineColor);font(ctx,16);ctx.fillStyle=muted;ctx.fillText('Production Planner',X,H-49);ctx.textAlign='right';ctx.fillText(String(page),W-X,H-49);ctx.textAlign='left';pages.push(canvasImage(canvas));canvas.width=1;canvas.height=1}
+ function table(t){
+  const size=t.headers.length>8?16:19,lh=size+5,pad=8;
+  function measure(values,bold){font(ctx,size,bold);return values.map((v,i)=>wrapText(ctx,v,t.widths[i]-2*pad))}
+  function draw(lines,height,header,shade){let xx=X;for(let i=0;i<t.widths.length;i++){rect(ctx,xx,y,t.widths[i],height,header?'#e3edf4':shade?'#f6f9fb':'#fff',lineColor);font(ctx,size,header);ctx.fillStyle=header?navy:ink;for(let j=0;j<lines[i].length;j++)ctx.fillText(lines[i][j],xx+pad,y+pad+j*lh);xx+=t.widths[i]}y+=height}
+  const heads=measure(t.headers,true),headH=Math.max(...heads.map(a=>a.length))*lh+2*pad;
+  const heading=()=>{line(t.title,23,true,navy);draw(heads,headH,true,false)};
+  if(y+headH+100>bottom){finish();begin()}heading();
+  if(!t.rows.length){line('Записів немає.',19,false,muted);y+=8;return}
+  for(let i=0;i<t.rows.length;i++){const lines=measure(t.rows[i],false),n=Math.max(...lines.map(a=>a.length));let j=0;while(j<n){if(y+lh+2*pad>bottom){finish();begin();heading()}const take=Math.min(n-j,Math.floor((bottom-y-2*pad)/lh));if(take<1)throw Error('Завеликий заголовок таблиці');draw(lines.map(a=>a.slice(j,j+take)),take*lh+2*pad,false,i%2);j+=take}}
+  y+=18;
+ }
+ begin();for(const [label,value] of report.meta)line(label+': '+value,21,label==='Назва ЛЗ'||label==='Номер серії / APS',ink);y+=12;
+ for(const t of report.sections)table(t);
+ for(const note of report.notes)line(note,18,false,muted);
+ finish();return assemblePdf(pages,595.28,841.89);
+}
+return {xlsx,pdf,summaryPdf,materialsPdf,blockReportData,blockSectionPdf,model,cells,sheet,hourLanes,hourlySheet}
 })();

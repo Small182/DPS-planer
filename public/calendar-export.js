@@ -203,6 +203,57 @@ function blockSectionPdf(report){
  function line(value,size=21,bold=false,color=ink){font(ctx,size,bold);const lines=wrapText(ctx,value,C),lh=size+5;for(const text of lines){if(y+lh>bottom){finish();begin()}font(ctx,size,bold);ctx.fillStyle=color;ctx.fillText(text,X,y);y+=lh}y+=5}
  function begin(){canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;ctx=canvas.getContext('2d');rect(ctx,0,0,W,H,'#fff');rect(ctx,0,0,W,12,navy);y=X;page++;font(ctx,30,true);ctx.fillStyle=navy;ctx.fillText(report.title+(page>1?' · продовження':''),X,y);y+=45;if(page>1){font(ctx,18,true);const name=report.meta[0]?.[1]||'',serial=report.meta.find(r=>r[0]==='Номер серії / APS')?.[1]||'';for(const t of wrapText(ctx,name+' · '+serial,C).slice(0,4)){ctx.fillStyle=muted;ctx.fillText(t,X,y);y+=24}y+=10}}
  function finish(){rect(ctx,X,H-62,C,1,lineColor);font(ctx,16);ctx.fillStyle=muted;ctx.fillText('Production Planner',X,H-49);ctx.textAlign='right';ctx.fillText(String(page),W-X,H-49);ctx.textAlign='left';pages.push(canvasImage(canvas));canvas.width=1;canvas.height=1}
+
+ /* Compact metadata: full-width identification, two aligned information panels,
+    and full-width notes. Every source field is included exactly once. */
+ function compactHeader(){
+  const pad=12,gap=12,cw=(C-gap)/2,size=19,lh=23,headerH=30;
+  const identity=[],primary=[],timing=[],notes=[];
+  const timeKey=k=>/^(?:Планов|Фактичн|Початок |Завершення |Тривалість |Виробничий час |Підготовчі операції |Загальна тривалість |Усього на )/u.test(k);
+  const noteKey=k=>k==='Примітка'||k==='Причина / примітка'||k==='Область аудиту';
+  for(const [i,[k,v]] of report.meta.entries()){
+   const field=[String(k),String(v??'—')];
+   if(i===0||k==='Виробництво / дільниця'||k==='Маршрут')identity.push(field);
+   else if(noteKey(k))notes.push(field);
+   else if(timeKey(k))timing.push(field);
+   else primary.push(field);
+  }
+  const short={'Первинних ємностей / пластин на серію':'Ємностей / пластин на серію','Первинних ємностей / пластин на процес':'Ємностей / пластин на процес','Об’єм наповнення, мл / ємність':'Наповнення, мл / ємність','Враховувати залежності':'Залежності'};
+  function fieldLines(entries,width){
+   const output=[];
+   for(const [key,value] of entries){
+    const bold=key==='Номер серії / APS'||key==='Загальна тривалість процесу'||key==='Розмір серії';
+    font(ctx,size,bold);const lines=wrapText(ctx,(short[key]||key)+': '+value,width);
+    lines.forEach(t=>output.push({t,bold}));
+   }
+   return output;
+  }
+  function panel(x,top,w,height,title,lines){
+   rect(ctx,x,top,w,height,'#f6f9fb',lineColor);
+   rect(ctx,x,top,w,headerH,'#e3edf4');
+   font(ctx,19,true);ctx.fillStyle=navy;ctx.fillText(title,x+pad,top+6);
+   let yy=top+headerH+8;
+   for(const {t,bold} of lines){font(ctx,size,bold);ctx.fillStyle=ink;ctx.fillText(t,x+pad,yy);yy+=lh}
+  }
+  for(const [i,[k,v]] of identity.entries())line(k+': '+v,i===0?23:19,i===0,i===0?navy:ink);
+  y+=5;
+  const columns=timing.length?[{title:'Основні параметри',lines:fieldLines(primary,cw-2*pad)},{title:'Часові межі',lines:fieldLines(timing,cw-2*pad)}]:[{title:'Основні параметри',lines:fieldLines(primary,C-2*pad)}];
+  if(columns.length===1&&primary.length>3){const middle=Math.ceil(primary.length/2);columns.splice(0,1,{title:'Основні параметри',lines:fieldLines(primary.slice(0,middle),cw-2*pad)},{title:'Дані серії',lines:fieldLines(primary.slice(middle),cw-2*pad)})}
+  let offset=0,max=Math.max(...columns.map(c=>c.lines.length));
+  while(offset<max){
+   const room=Math.floor((bottom-y-headerH-2*pad)/lh);
+   if(room<1){finish();begin();continue}
+   const take=Math.min(max-offset,room),height=headerH+2*pad+take*lh;
+   for(const [i,col] of columns.entries()){
+    const lines=col.lines.slice(offset,offset+take);
+    if(lines.length)panel(X+i*(cw+gap),y,columns.length===1?C:cw,height,col.title+(offset?' · продовження':''),lines);
+   }
+   y+=height+10;offset+=take;
+   if(offset<max){finish();begin()}
+  }
+  for(const [k,v] of notes)line(k+': '+v,19,false,ink);
+  y+=8;
+ }
  function table(t){
   const size=t.headers.length>8?16:19,lh=size+5,pad=8;
   function measure(values,bold){font(ctx,size,bold);return values.map((v,i)=>wrapText(ctx,v,t.widths[i]-2*pad))}
@@ -214,7 +265,7 @@ function blockSectionPdf(report){
   for(let i=0;i<t.rows.length;i++){const lines=measure(t.rows[i],false),n=Math.max(...lines.map(a=>a.length));let j=0;while(j<n){if(y+lh+2*pad>bottom){finish();begin();heading()}const take=Math.min(n-j,Math.floor((bottom-y-2*pad)/lh));if(take<1)throw Error('Завеликий заголовок таблиці');draw(lines.map(a=>a.slice(j,j+take)),take*lh+2*pad,false,i%2);j+=take}}
   y+=18;
  }
- begin();for(const [label,value] of report.meta)line(label+': '+value,21,label==='Назва ЛЗ'||label==='Номер серії / APS',ink);y+=12;
+ begin();compactHeader();
  for(const t of report.sections)table(t);
  for(const note of report.notes)line(note,18,false,muted);
  finish();return assemblePdf(pages,595.28,841.89);

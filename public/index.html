@@ -673,8 +673,51 @@ function traceDraft(){
  v.seriesDetails=draftPreparation(v.operations||[],count);
  return v
 }
-/* Previous-series list templates: copy only names and units, never traceability or amounts. */
-function traceTemplateRows(rows){return (rows||[]).filter(r=>typeof r.name==='string'&&r.name.trim()).map(r=>({name:r.name.trim(),manufacturer:'',lot:'',analysis:'',...(typeof r.unit==='string'&&r.unit.trim()?{unit:r.unit}:{})}))}
+/* Previous-series templates: scale amounts to the new batch, without copying traceability. */
+function traceBatchSize(event,plan){
+ const p=event.scope==='product'?plan.products.find(p=>p.id===event.ownerId):null,r=plan.routes.find(r=>r.id===(p?.routeId||event.ownerId)),def=PlannerSummary.productDefaults(p,r),stage=event.productionStage||(plan.productionMode==='packing'?'packing':'filling'),size=stage==='packing'?(event.batchPieces||def.batchPieces):(event.batchLiters||def.batchLiters);
+ return Number.isFinite(size)&&size>0?size:null;
+}
+function traceCopyRatio(source,current,plan){
+ if(source.id===current.id)return 1;
+ const a=traceBatchSize(source,plan),b=traceBatchSize(current,plan);
+ return a!==null&&b!==null?b/a:null;
+}
+function traceScaleQuantity(value,ratio,unit){
+ if(!Number.isFinite(value)||value<0||!Number.isFinite(ratio)||ratio<0)return undefined;
+ const result=ratio===1?value:Number((value*ratio).toPrecision(15)),scaled=M.materialUnit(unit)==='шт.'?Math.ceil(result):result;
+ return Number.isFinite(scaled)&&scaled<=1000000000?scaled:undefined;
+}
+function traceTemplateRows(rows,options={}){
+ const {kind='raw',ratio=null,copyContainerNorm=false,stats={skipped:0}}=options;
+ return (rows||[]).filter(r=>typeof r.name==='string'&&r.name.trim()).map(r=>{
+  const out={name:r.name.trim(),manufacturer:'',lot:'',analysis:'',...(typeof r.unit==='string'&&r.unit.trim()?{unit:r.unit}:{})},field=kind==='raw'?'maxNorm':'quantity';
+  if(Number.isFinite(r[field])){const value=traceScaleQuantity(r[field],ratio,r.unit);if(value!==undefined)out[field]=value;else stats.skipped++}
+  if(kind==='materials'&&M.isPolyethylene(r.name)&&Number.isFinite(r.containerNorm)){if(copyContainerNorm)out.containerNorm=r.containerNorm;else stats.skipped++}
+  return out;
+ });
+}
+function traceTemplateFills(source,targets,sourcePack,targetPack,batchRatio,stats){
+ let sourceDivisions;try{sourceDivisions=M.fillingDivisions(source.event)}catch{sourceDivisions=[]}
+ const fills=source.record.fills||[],ordered=sourceDivisions.map(f=>({index:f.index,rows:(fills.find(x=>x.operationId===f.id)?.materials||[]).filter(r=>r.name?.trim())})).filter(f=>f.rows.length);
+ if(!ordered.length)return [];
+ const sameForm=!!sourcePack.form&&sourcePack.form===targetPack.form&&(sourcePack.form!=='custom'||sourcePack.formName===targetPack.formName)&&String(sourcePack.characteristic||'')===String(targetPack.characteristic||'');
+ const copyContainerNorm=sameForm&&['container8','container10'].includes(sourcePack.form);
+ return targets.map(t=>{
+  const from=ordered.find(f=>f.index===t.index)||ordered.filter(f=>f.index<=t.index).at(-1)||ordered[0];
+  const a=M.divisionQuantity(sourcePack.perSeries,sourceDivisions.length,from.index),b=M.divisionQuantity(targetPack.perSeries,targets.length,t.index);
+  let ratio=null;
+  if(batchRatio!==null){
+   if(a!==null&&b!==null&&a>0)ratio=b/a;
+   else if(a===null||b===null){
+    const compatible=(!sourcePack.form||!targetPack.form||sameForm)&&(!sourcePack.fill||!targetPack.fill||sourcePack.fill===targetPack.fill)&&(!sourcePack.units||!targetPack.units||sourcePack.units===targetPack.units);
+    if(compatible)ratio=batchRatio*sourceDivisions.length/targets.length;
+   }
+  }
+  if(ratio!==null&&ratio!==1)stats.scaled=true;
+  return {operationId:t.id,materials:traceTemplateRows(from.rows,{kind:'materials',ratio,copyContainerNorm,stats})};
+ });
+}
 function traceTemplateSource(plan,current,index,kind){
  const stage=e=>e.productionStage||(plan.productionMode==='packing'?'packing':'filling'),has=d=>kind==='raw'?(d.raw||[]).some(r=>r.name?.trim()):(d.fills||[]).some(f=>(f.materials||[]).some(r=>r.name?.trim()));
  const same=(e)=>e.scope===current.scope&&e.ownerId===current.ownerId&&stage(e)===stage(current);
@@ -693,27 +736,21 @@ function traceTemplateSource(plan,current,index,kind){
  }
  return best;
 }
-function traceTemplateFills(source,targets){
- let sourceDivisions;try{sourceDivisions=M.fillingDivisions(source.event)}catch{sourceDivisions=[]}
- const fills=source.record.fills||[],ordered=sourceDivisions.map(f=>({index:f.index,rows:traceTemplateRows(fills.find(x=>x.operationId===f.id)?.materials)})).filter(f=>f.rows.length);
- if(!ordered.length)return [];
- return targets.map(t=>{const from=ordered.find(f=>f.index===t.index)||ordered.filter(f=>f.index<=t.index).at(-1)||ordered[0];return {operationId:t.id,materials:traceTemplateRows(from.rows)}});
-}
 function copyPreviousTrace(kind){
  if(!traceEditor||!canEditPlan())return;
  const current=traceDraft(),d=traceRecord(),source=traceTemplateSource(state,current,traceEditor.active,kind),info=$(kind==='raw'?'traceRawCopyInfo':'traceMaterialsCopyInfo');
  if(!source){info.textContent='Попередньої серії із заповненим переліком для цього об’єкта не знайдено.';return}
- const rows=kind==='raw'?traceTemplateRows(source.record.raw):traceTemplateFills(source,traceEditor.divisions);
+ const ratio=traceCopyRatio(source.event,current,state),stats={skipped:0,scaled:ratio!==null&&ratio!==1},rows=kind==='raw'?traceTemplateRows(source.record.raw,{kind:'raw',ratio,stats}):traceTemplateFills(source,traceEditor.divisions,tracePack(source.event),tracePack(current),ratio,stats);
  if(!rows.length){info.textContent='У попередній серії немає придатного переліку.';return}
  const targetIds=new Set(traceEditor.divisions.map(f=>f.id)),hasContent=r=>Object.entries(r).some(([k,v])=>k!=='unit'&&v!==''&&v!==null&&v!==undefined),existing=kind==='raw'?d.raw.some(hasContent):d.fills.some(f=>targetIds.has(f.operationId)&&f.materials.some(hasContent));
  if(existing&&!confirm('Замінити поточний перелік '+(kind==='raw'?'сировини':'матеріалів')+'? Внесені дані цієї вкладки буде замінено.'))return;
  if(kind==='raw')d.raw=rows;else d.fills=[...d.fills.filter(f=>!targetIds.has(f.operationId)),...rows];
  refreshTraceEditor();applyPermissionUI();
  const seq=source.event.id===current.id?traceSuggestions(current):M.serialInfo(state).get(source.event.id)||[],number=source.record.number||seq[source.record.index-1]?.number||('№'+source.record.index);
- info.textContent='Заповнено з попередньої серії '+number+' · '+(M.names[source.event.kind]||source.event.kind)+' · '+source.event.start+(kind==='materials'?' · комплектів: '+rows.length:'')+'. Перевірте виробника, норми та кількості.';
+ info.textContent='Заповнено з попередньої серії '+number+' · '+(M.names[source.event.kind]||source.event.kind)+' · '+source.event.start+(kind==='materials'?' · комплектів: '+rows.length:'')+'. '+(ratio===null?'Розмір однієї із серій не задано. Кількості не перенесено.':stats.scaled?'Кількості перераховано пропорційно.':'Кількості перенесено без змін.')+(stats.skipped?' Не перенесено значень, які потребують уточнення: '+stats.skipped+'.':'')+' Перевірте виробника, серію та аналітичний номер.';
 }
 function traceSuggestions(v){if(!M.numberedKind(v.kind))return [];try{if(!validDate(v.start)||!validDate(v.end)||v.end<v.start)return [];if(v.operations?.some(o=>!o.name||o.minutes<1))delete v.operations;return M.serialInfo({...state,events:[...state.events.filter(e=>e.id!==v.id),v]}).get(v.id)||[]}catch{return []}}
-function tracePack(v){try{const p=v.scope==='product'?product(v.ownerId):null,r=route(p?.routeId||v.ownerId);return PlannerSummary.packaging(v,p,r,v.productionStage)}catch{return {missing:['параметри'],form:''}}}
+function tracePack(v){try{const p=v.scope==='product'?product(v.ownerId):null,r=route(p?.routeId||v.ownerId);return PlannerSummary.packaging(v,p,r,stageOf(v))}catch{return {missing:['параметри'],form:''}}}
 
 
 function exportFullBlock(){

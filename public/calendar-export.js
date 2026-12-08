@@ -164,6 +164,40 @@ function blockReportData(v,record,index,meta,pack,section){
  }
  return report;
 }
+
+function fullBlockReportData(v,records,meta,pack,serials){
+ const F=n=>Number.isFinite(n)?n.toLocaleString('uk-UA',{maximumFractionDigits:8}):'—',val=x=>String(x??'').trim()||'—',date=n=>M.at(n).replace('T',' '),duration=n=>M.duration(n),count=M.repetitions(v),b=M.bounds(v),down=['repair','idle','audit'].includes(v.kind),plan=M.advanced(v)?M.processPlan(v):null;
+ if(!Number.isSafeInteger(b.start)||!Number.isSafeInteger(b.end)||b.end<=b.start)throw Error('Перевірте часові межі блока');
+ const report={title:'Підсумок по блоку',meta:[[meta.nameLabel||'Назва ЛЗ',val(meta.name)],['Виробництво / дільниця',val(meta.production)],['Маршрут',val(meta.route)],['Тип процесу',val(meta.kind)]],sections:[],notes:[]};
+ if(!down){report.meta.push(['Етап виробництва',v.productionStage==='packing'?'Пакування':'Приготування та наповнення'],['Кількість серій / APS',count],['Розмір серії',val(meta.batchSize)]);
+ if(v.productionStage==='packing')report.meta.push(['Одиниць у пачці',F(meta.piecesPerCarton)]);else report.meta.push(['Об’єм наповнення, мл / ємність',F(meta.fillMl)]);
+ report.meta.push(['Форма випуску',val(meta.formName)],['Характеристика',val(meta.characteristic)]);
+ if(Number.isFinite(pack.perSeries))report.meta.push(['Первинних ємностей / пластин на серію',F(pack.perSeries)],['Первинних ємностей / пластин на блок',F(pack.perSeries*count)]);
+ }
+ if(v.kind==='audit')report.meta.push(['Область аудиту',val(meta.auditScope)]);
+ report.meta.push(['Плановий початок блока',date(b.start)],['Планове завершення блока',date(b.end)]);
+ if(plan)report.meta.push(['Виробничий час блока',duration(plan.production)],['Підготовчі операції блока',duration(plan.preparation)]);
+ report.meta.push(['Загальна тривалість блока',duration(b.end-b.start)],['Фактичний початок',val(M.actualLabel(v,'Start'))],['Фактичне завершення',val(M.actualLabel(v,'End'))],['Враховувати залежності',meta.dependencies?'Так':'Ні']);
+ if(v.note?.trim())report.meta.push([down?'Причина / примітка':'Примітка',v.note.trim()]);
+ if(down)return report;
+ const byIndex=new Map(records.map(r=>[r.index,r]));
+ for(let index=1;index<=count;index++){
+  const record=byIndex.get(index)||{index,raw:[],fills:[]},serial=serials[index-1]||'Не вказано',prefix='Серія '+index+' · '+serial;
+  if(count===1)report.meta.push(['Номер серії / APS',serial]);
+  const info=plan?M.seriesBounds(v,index,plan,b):count===1?b:null;
+  const rows=[['Номер серії / APS',serial]];
+  if(info)rows.push(['Плановий початок',date(info.start)],['Планове завершення',date(info.end)]);
+  if(plan&&count>1){const cycle=plan.cycles[index-1];rows.push(['Виробничий час',duration(cycle.production)],['Підготовчі операції',duration(cycle.preparation)],['Усього',duration(cycle.duration)])}
+  if(count>1)report.sections.push({title:prefix,headers:['Параметр','Значення'],widths:[420,692],rows});
+  const ctx={...meta,serial};
+  if(plan){const time=blockReportData(v,record,index,ctx,pack,'advanced');for(const t of time.sections)report.sections.push({...t,title:count>1?prefix+' · '+t.title:t.title})}
+  const raw=blockReportData(v,record,index,ctx,pack,'raw');for(const t of raw.sections)report.sections.push({...t,title:count>1?prefix+' · '+t.title:t.title});
+  const materials=blockReportData(v,record,index,ctx,pack,'materials');for(const t of materials.sections)report.sections.push({...t,title:(count>1?prefix+' · ':'')+'Матеріали · '+t.title});
+ }
+ if(!plan)report.notes.push('Технологічні операції не задано.'+(count>1?' Точні часові межі окремих серій не визначені.':''));
+ report.notes.push('Кількості матеріалів задані вручну або розраховані за параметрами серії та поділу. Запас +2% наведено окремо. «—» означає, що значення не задано або не розраховано.');
+ return report;
+}
 function blockSectionPdf(report){
  const W=1240,H=1754,X=64,C=W-2*X,bottom=H-92,pages=[];let canvas,ctx,y,page=0;
  function line(value,size=21,bold=false,color=ink){font(ctx,size,bold);const lines=wrapText(ctx,value,C),lh=size+5;for(const text of lines){if(y+lh>bottom){finish();begin()}font(ctx,size,bold);ctx.fillStyle=color;ctx.fillText(text,X,y);y+=lh}y+=5}
@@ -185,5 +219,5 @@ function blockSectionPdf(report){
  for(const note of report.notes)line(note,18,false,muted);
  finish();return assemblePdf(pages,595.28,841.89);
 }
-return {xlsx,pdf,summaryPdf,materialsPdf,blockReportData,blockSectionPdf,model,cells,sheet,hourLanes,hourlySheet}
+return {xlsx,pdf,summaryPdf,materialsPdf,blockReportData,fullBlockReportData,blockSectionPdf,model,cells,sheet,hourLanes,hourlySheet}
 })();

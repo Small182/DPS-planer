@@ -57,6 +57,42 @@ function diff(before,after){const result=[];if(JSON.stringify(M.nomenclatureType
  // Preserve order-only edits and record the old/new product order within each route.
  for(const r of after.routes){const old=before.products.filter(p=>p.routeId===r.id),next=after.products.filter(p=>p.routeId===r.id),oldIds=new Set(old.map(p=>p.id)),newIds=new Set(next.map(p=>p.id)),a=old.filter(p=>newIds.has(p.id)),b=next.filter(p=>oldIds.has(p.id));if(a.map(p=>p.id).join(',')!==b.map(p=>p.id).join(',')){result.push({type:'productOrder',id:r.id,action:'update',label:M.term('Порядок препаратів',vocabulary(after.vocabulary))+' · '+r.name,before:{order:a.map((p,i)=>(i+1)+'. '+p.name).join('\n')},after:{order:b.map((p,i)=>(i+1)+'. '+p.name).join('\n')}})}}
  return result}
+
+const auditObjects=new Set(['routes','products','events']);
+const auditSettings=new Set(['planName','productionName','dependencies','showFact']);
+const auditSupported=c=>c&&(['add','delete','update'].includes(c.action))&&(auditObjects.has(c.type)||c.type==='registry'&&registryKinds.has(c.id)||c.type==='settings'&&auditSettings.has(c.id)&&c.action==='update');
+const auditReversible=changes=>Array.isArray(changes)&&changes.some(auditSupported)&&changes.every(c=>auditSupported(c)||c.type==='rollback');
+function sameAuditValue(a,b){if(a===b)return true;if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;const keys=Object.keys(a);return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&sameAuditValue(a[k],b[k]))}
+function reverseAudit(plan,name,changes){
+ if(!auditReversible(changes))fail(400,'Для цієї зміни немає достатньо даних для безпечного відновлення.');
+ const next=structuredClone(plan),registry=[];let nextName=name;
+ const conflict=c=>fail(409,'Не можна безпечно скасувати: запис змінився після цієї версії · '+c.label);
+ for(const c of changes){
+  if(c.type==='rollback')continue;
+  if(auditObjects.has(c.type)){
+   const list=next[c.type],i=list.findIndex(x=>x.id===c.id),current=i<0?null:list[i];
+   if(c.action==='delete'){if(current||!c.before||c.before.id!==c.id)conflict(c);list.push(structuredClone(c.before))}
+   else if(c.action==='add'){if(!current||!sameAuditValue(current,c.after))conflict(c);list.splice(i,1)}
+   else{
+    if(!current||!c.before||!c.after||c.before.id!==c.id||c.after.id!==c.id)conflict(c);
+    for(const key of new Set([...Object.keys(c.before),...Object.keys(c.after)])){
+     if(sameAuditValue(c.before[key],c.after[key]))continue;
+     if(!sameAuditValue(current[key],c.after[key]))conflict(c);
+     if(Object.hasOwn(c.before,key))current[key]=structuredClone(c.before[key]);else delete current[key];
+    }
+   }
+  }else if(c.type==='settings'){
+   const key=c.id==='planName'?'name':c.id,old=c.before?.[key],after=c.after?.[key];
+   if(old===undefined||!sameAuditValue(c.id==='planName'?nextName:next[key],after))conflict(c);
+   if(c.id==='planName')nextName=old;else next[key]=structuredClone(old);
+  }else if(c.type==='registry'){
+   const old=c.before?.value??null,after=c.after?.value??null;
+   if((old!==null&&typeof old!=='string')||(after!==null&&typeof after!=='string')||(old===null&&after===null))conflict(c);
+   registry.push({kind:c.id,old,after,label:c.label});
+  }
+ }
+ return {next,name:nextName,registry};
+}
 const TEAM='https://tiny-snow-388c.cloudflareaccess.com';
 const decode=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 const parse=s=>JSON.parse(new TextDecoder().decode(decode(s)));
@@ -136,7 +172,44 @@ export class Planner extends DurableObject{
  if(path==='/api/plan'&&method==='GET'){const p=get();if(!u.searchParams.has('revision'))this.sql.exec('INSERT INTO user_last_plan(login,plan_id) VALUES(?,?) ON CONFLICT(login) DO UPDATE SET plan_id=excluded.plan_id',user.login,pid);if(u.searchParams.get('revision')===String(p.revision))return json({revision:p.revision,unchanged:true,...this.meta(pid,user)});return json({revision:p.revision,plan:JSON.parse(p.data),...this.meta(pid,user)})}
  if(path==='/api/plan'&&method==='POST'){this.sql.exec('INSERT INTO user_last_plan(login,plan_id) VALUES(?,?) ON CONFLICT(login) DO UPDATE SET plan_id=excluded.plan_id',user.login,pid);return json({ok:true})}
  if(path==='/api/plan'&&method==='PUT'){const d=await readJson(req);if(!d||!Number.isInteger(d.revision)||d.revision<1)fail(400,'Відсутня версія плану');return this.ctx.storage.transactionSync(()=>{this.guard(pid,user,req);this.requireRole(pid,user);const p=get();if(!p)fail(404,'План не знайдено');if(d.revision!==p.revision)return json({error:'План вже змінив інший користувач',revision:p.revision,plan:JSON.parse(p.data)},409);const previous=JSON.parse(p.data);const next=normalize({...d.plan,enabledKinds:previous.enabledKinds,productionName:previous.productionName,vocabulary:previous.vocabulary,nomenclatureTypes:previous.nomenclatureTypes,productionMode:previous.productionMode});if(!Object.hasOwn(d.plan,'showFact'))next.showFact=previous.showFact===true;if(!Object.hasOwn(d.plan,'dependencies'))next.dependencies=previous.dependencies===true;const changes=diff(previous,next);if(!changes.length)return json({revision:p.revision,plan:JSON.parse(p.data),...this.meta(pid,user)});const rev=p.revision+1,data=JSON.stringify(next),log=JSON.stringify(changes);if(enc.encode(data).length>MAX_BODY||enc.encode(log).length>MAX_BODY)fail(413,'Завеликий план або зміна');this.registryUpdate(pid,previous,next,p.name,p.name);this.sql.exec('UPDATE plans SET revision=?,data=? WHERE id=?',rev,data,pid);this.log(pid,rev,user,changes);return json({revision:rev,plan:next,...this.meta(pid,user)})})}
- if(path==='/api/history'&&method==='GET'){const n=Number(u.searchParams.get('before')||Number.MAX_SAFE_INTEGER),before=Number.isSafeInteger(n)&&n>0?n:Number.MAX_SAFE_INTEGER;const rows=this.sql.exec('SELECT revision,time,author,login,changes FROM plan_audit WHERE plan_id=? AND revision<? ORDER BY revision DESC LIMIT 20',pid,before).toArray();return json({items:rows.map(r=>({...r,changes:JSON.parse(r.changes)})),next:rows.length===20?rows[rows.length-1].revision:null})}}
+
+ if(path==='/api/history'&&method==='POST'){
+  const d=await readJson(req);
+  if(!Number.isSafeInteger(d?.targetRevision)||d.targetRevision<1||!Number.isSafeInteger(d?.revision))fail(400,'Некоректна версія історії');
+  return this.ctx.storage.transactionSync(()=>{
+   this.guard(pid,user,req);this.requireRole(pid,user);const p=get();
+   if(!p)fail(404,'План не знайдено');
+   if(p.revision!==d.revision)fail(409,'План змінився. Оновіть історію і повторіть дію.');
+   const record=this.one('SELECT changes FROM plan_audit WHERE plan_id=? AND revision=?',pid,d.targetRevision);
+   if(!record)fail(404,'Запис історії не знайдено');
+   const source=JSON.parse(record.changes);
+   if(source.some(c=>c.type==='settings'&&['planName','productionName'].includes(c.id)||c.type==='registry'&&['planName','productionName'].includes(c.id)))this.requireRole(pid,user,true);
+   const previous=JSON.parse(p.data),restored=reverseAudit(previous,p.name,source),next=normalize(restored.next),name=restored.name;
+   if(!str(name,120)||!name.trim())fail(400,'Некоректна назва плану');
+   const changes=diff(previous,next),allowed=new Set(source.filter(c=>auditObjects.has(c.type)).map(c=>c.type+'|'+c.id));
+   if(changes.some(c=>auditObjects.has(c.type)&&!allowed.has(c.type+'|'+c.id)))fail(409,'Відновлення зачіпає інші записи. Дію скасовано.');
+   if(p.name!==name)changes.push({type:'settings',id:'planName',action:'update',label:'Назва плану',before:{name:p.name},after:{name}});
+   this.registrySeed(pid,previous,p.name);
+   for(const r of restored.registry){
+    const oldKey=r.old===null?null:registryKey(r.kind,r.old),afterKey=r.after===null?null:registryKey(r.kind,r.after);
+    const find=k=>this.one('SELECT value FROM plan_registry WHERE plan_id=? AND kind=? AND key=?',pid,r.kind,k);
+    if(oldKey!==null&&oldKey!==afterKey&&find(oldKey))fail(409,'Значення вже є у реєстрі: '+r.old);
+    if(afterKey!==null&&find(afterKey)?.value!==r.after)fail(409,'Значення реєстру вже змінилося: '+r.after);
+    if(afterKey!==null&&oldKey!==afterKey&&(registryUsage(next,name,r.kind).get(afterKey)?.count||0)>0)fail(409,'Значення використовується в інших записах: '+r.after);
+    if(afterKey!==null)this.sql.exec('DELETE FROM plan_registry WHERE plan_id=? AND kind=? AND key=?',pid,r.kind,afterKey);
+    if(oldKey!==null)this.registryInsert(pid,{kind:r.kind,key:oldKey,value:r.old});
+    changes.push({type:'registry',id:r.kind,action:r.after===null?'add':r.old===null?'delete':'update',label:r.label,before:r.after===null?null:{value:r.after},after:r.old===null?null:{value:r.old}});
+   }
+   if(!changes.length)fail(409,'Немає змін для відновлення');
+   changes.push({type:'rollback',id:String(d.targetRevision),action:'restore',label:'Скасовано зміни версії '+d.targetRevision,before:null,after:{revision:d.targetRevision}});
+   const data=JSON.stringify(next),log=JSON.stringify(changes),rev=p.revision+1;
+   if(enc.encode(data).length>MAX_BODY||enc.encode(log).length>MAX_BODY)fail(413,'Завелика зміна');
+   this.registryUpdate(pid,previous,next,p.name,name);
+   this.sql.exec('UPDATE plans SET name=?,revision=?,data=? WHERE id=?',name,rev,data,pid);
+   this.log(pid,rev,user,changes);return json({name,revision:rev,plan:next,...this.meta(pid,user)});
+  })
+ }
+ if(path==='/api/history'&&method==='GET'){const n=Number(u.searchParams.get('before')||Number.MAX_SAFE_INTEGER),before=Number.isSafeInteger(n)&&n>0?n:Number.MAX_SAFE_INTEGER;const rows=this.sql.exec('SELECT revision,time,author,login,changes FROM plan_audit WHERE plan_id=? AND revision<? ORDER BY revision DESC LIMIT 20',pid,before).toArray();return json({items:rows.map(r=>{const changes=JSON.parse(r.changes);return {...r,changes,reversible:auditReversible(changes)&&(!changes.some(c=>c.type==='settings'&&['planName','productionName'].includes(c.id)||c.type==='registry'&&['planName','productionName'].includes(c.id))||this.role(pid,user)==='admin')}}),next:rows.length===20?rows[rows.length-1].revision:null})}}
  return json({error:'Не знайдено'},404)
  }catch(e){if(e instanceof ApiError)return json({error:e.message},e.status);console.error('API error',e);return json({error:'Помилка сервера'},500)}}
 }

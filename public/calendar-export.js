@@ -140,14 +140,14 @@ function blockReportData(v,record,index,meta,pack,section){
  if(!['advanced','raw','materials'].includes(section))throw Error('Невідомий розділ PDF');
  const count=M.repetitions(v);if(!Number.isInteger(index)||index<1||index>count)throw Error('Некоректний номер серії');
  const report={title:{advanced:'Часові межі',raw:'Сировина',materials:'Матеріали'}[section],meta:[
-  [meta.nameLabel||'Назва ЛЗ',val(meta.name)],['Маршрут',val(meta.route)],['Тип блока',val(meta.kind)],['Номер серії / APS',val(meta.serial)],['Серія в блоці',index+' із '+count],['Розмір серії',val(meta.batchSize)],['Етап виробництва',v.productionStage==='packing'?'Пакування':'Наповнення']
+  [meta.nameLabel||'Назва ЛЗ',val(meta.name)],['Маршрут',val(meta.route)],['Тип процесу',val(meta.kind)],['Номер серії / APS',val(meta.serial)],['Серія в блоці',index+' із '+count],['Розмір серії',val(meta.batchSize)],['Етап виробництва',v.productionStage==='packing'?'Пакування':'Наповнення']
  ],sections:[],notes:[]};
  if(section==='advanced'){
   const b=M.bounds(v);if(!Number.isSafeInteger(b.start)||!Number.isSafeInteger(b.end)||b.end<=b.start)throw Error('Перевірте часові межі блока');
   const plan=M.processPlan(v),ops=plan.ops,cycle=plan.cycles[index-1];
   report.meta.push(['Плановий початок блока',date(b.start)],['Планове завершення блока',date(b.end)]);
   if(ops.length){const first=b.start+cycle.offset,at=first+cycle.duration,rows=M.cycleOperations(plan,index).map((op,i)=>{const start=b.start+op.offset;return [String(i+1),op.displayName,date(start),date(start+op.minutes),duration(op.minutes)]});
-   report.meta.push(['Початок вибраної серії',date(first)],['Завершення вибраної серії',date(at)],['Виробничий час серії',duration(cycle.production)],['Підготовчі операції серії',duration(cycle.preparation)],['Усього на серію',duration(cycle.duration)],['Виробничий час блока',duration(plan.production)],['Підготовчі операції блока',duration(plan.preparation)],['Усього тривалість блока',duration(plan.total)]);
+   if(count>1)report.meta.push(['Початок вибраної серії',date(first)],['Завершення вибраної серії',date(at)],['Виробничий час серії',duration(cycle.production)],['Підготовчі операції серії',duration(cycle.preparation)],['Усього на серію',duration(cycle.duration)]);report.meta.push(['Виробничий час блока',duration(plan.production)],['Підготовчі операції блока',duration(plan.preparation)],['Усього тривалість блока',duration(plan.total)]);
    report.sections.push({title:'Технологічні операції',headers:['№','Операція','Початок','Завершення','Тривалість'],widths:[65,337,240,240,230],rows});
   }else if(count===1){report.meta.push(['Тривалість серії',duration(b.end-b.start)]);report.notes.push('Технологічні операції не задано. Наведено часові межі блока.')}
   else report.notes.push('Технологічні операції не задано. Точні часові межі окремої серії не визначені; наведено межі всього блока.');

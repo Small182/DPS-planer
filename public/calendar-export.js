@@ -153,7 +153,7 @@ function blockReportData(v,record,index,meta,pack,section){
   else report.notes.push('Технологічні операції не задано. Точні часові межі окремої серії не визначені; наведено межі всього блока.');
  }else if(section==='raw'){
   const rows=(record.raw||[]).filter(r=>r.name?.trim()).map((r,i)=>[String(i+1),val(r.name),val(r.manufacturer),val(r.lot),val(r.analysis),F(r.maxNorm),val(r.unit)]);
-  report.sections.push({title:'Компоненти сировини',headers:['№','Компонент','Виробник','Серія сировини','Аналітичний №','Макс. норма / серію','Од.'],widths:[50,252,205,165,165,185,90],rows});
+  report.sections.push({title:'Сировина',headers:['№','Компонент','Виробник','Серія сировини','Аналітичний №','Макс. норма / серію','Од.'],widths:[50,252,205,165,165,185,90],rows});
  }else{
   const divisions=M.fillingDivisions(v),total=Number.isFinite(pack.perSeries)?pack.perSeries:null;
   for(const div of divisions){const quantity=M.divisionQuantity(total,divisions.length,div.index),materials=record.fills?.find(f=>f.operationId===div.id)?.materials||[];

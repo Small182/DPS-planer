@@ -140,7 +140,7 @@ function blockReportData(v,record,index,meta,pack,section){
  if(!['advanced','raw','materials'].includes(section))throw Error('Невідомий розділ PDF');
  const count=M.repetitions(v);if(!Number.isInteger(index)||index<1||index>count)throw Error('Некоректний номер серії');
  const report={title:{advanced:'Часові межі',raw:'Сировина',materials:'Матеріали'}[section],meta:[
-  [meta.nameLabel||'Назва ЛЗ',val(meta.name)],['Маршрут',val(meta.route)],['Тип процесу',val(meta.kind)],['Номер серії / APS',val(meta.serial)],['Серія в блоці',index+' із '+count],['Розмір серії',val(meta.batchSize)],['Етап виробництва',v.productionStage==='packing'?'Пакування':'Наповнення']
+  [meta.nameLabel||'Назва ЛЗ',val(meta.name)],['Маршрут',val(meta.route)],['Тип процесу',val(meta.kind)],['Номер серії / APS',val(meta.serial)],['Серія в блоці',index+' із '+count],['Розмір серії',val(meta.batchSize)],['Етап виробництва',v.productionStage==='packing'?'Пакування':'Приготування та наповнення']
  ],sections:[],notes:[]};
  if(section==='advanced'){
   const b=M.bounds(v);if(!Number.isSafeInteger(b.start)||!Number.isSafeInteger(b.end)||b.end<=b.start)throw Error('Перевірте часові межі блока');

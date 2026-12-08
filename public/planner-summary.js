@@ -29,7 +29,7 @@ const PlannerSummary=(()=>{
   }
   return {rows:[...groups.values()].sort((a,b)=>a.name.localeCompare(b.name,'uk',{numeric:true})||a.manufacturer.localeCompare(b.manufacturer,'uk')),details,raw,rawRows:[...rawGroups.values()].map(({seriesKeys,...g})=>({...g,total:Number(g.total.toPrecision(15))})).sort((a,b)=>a.name.localeCompare(b.name,'uk')||a.manufacturer.localeCompare(b.manufacturer,'uk')),rawMissing,missing,unassigned,setupPercent:2}
  }
- const materialRules=Object.freeze({polyethyleneGrams:55,setupPercent:10});
+ const materialRules=Object.freeze({setupPercent:10});
  function materials(summary){
   const groups=new Map(),plateGroups=new Map(),missing=[],review=[],rules=materialRules;
   const add=(map,key,meta,base,reserve,series)=>{let row=map.get(key);if(!row){row={...meta,base:0,reserve:0,total:0,series:0};map.set(key,row)}row.base+=base;row.reserve+=reserve;row.total=row.base+row.reserve;row.series+=series};
@@ -39,11 +39,16 @@ const PlannerSummary=(()=>{
    if(p.missing.length||!p.form||!Number.isFinite(p.perSeries)||p.perSeries<=0||!Number.isSafeInteger(i.count)||i.count<=0){missing.push({...context,reason:p.missing.length?p.missing.join(', '):'Не визначено форму випуску або кількість'});continue}
    const stage=p.packing?'packing':'filling',base=p.perSeries*i.count,plate=p.form==='container8'||p.form==='container10',characteristic=String(p.characteristic||'').trim(),formName=p.formName||PlannerModel.forms[p.form]||p.packName;
    if(stage==='filling'&&plate){
-    // Mass is continuous: apply the setup allowance to the theoretical resin
-    // consumption of each series, without rounding kilograms to whole units.
-    const grams=base*rules.polyethyleneGrams,extra=grams*rules.setupPercent/100;
-    add(groups,'filling|polyethylene',{name:'Поліетилен',unit:'кг',stage,raw:true},grams/1000,extra/1000,i.count);
-    add(plateGroups,p.form,{name:formName,unit:'пластин',stage,gramsPerPlate:rules.polyethyleneGrams},base,base*rules.setupPercent/100,i.count);
+    const M=PlannerModel,records=new Map((i.seriesDetails||[]).map(d=>[d.index,d])),divisions=i.divisions||[],missingParts=[];
+    for(let n=1;n<=i.count;n++)for(const div of divisions){
+     const qty=M.divisionQuantity(p.perSeries,divisions.length,div.index),rows=records.get(n)?.fills?.find(f=>f.operationId===div.id)?.materials||[],poly=rows.filter(r=>M.isPolyethylene(r.name));
+     if(qty===0)continue;
+     if(poly.length!==1||M.polyethyleneGrams(poly[0],qty)===null){missingParts.push(n+'/'+div.index);continue}
+     const norm=poly[0].containerNorm,grams=M.polyethyleneGrams(poly[0],qty),extra=grams*rules.setupPercent/100;
+     add(groups,'filling|polyethylene',{name:'Поліетилен',unit:'кг',stage,raw:true},grams/1000,extra/1000,0);
+     const key=p.form+'|'+norm;let plateRow=plateGroups.get(key);if(!plateRow){plateRow={name:formName,unit:'пластин',gramsPerPlate:norm,base:0,totalKg:0};plateGroups.set(key,plateRow)}plateRow.base+=qty;plateRow.totalKg+=(grams+extra)/1000;
+    }
+    if(!divisions.length||missingParts.length)missing.push({...context,reason:'Не задано однозначну норму поліетилену на контейнер'+(missingParts.length?' · серія/поділ: '+missingParts.slice(0,12).join(', ')+(missingParts.length>12?' та ще '+(missingParts.length-12):''):'')});
     continue
    }
    let size=characteristic;if(!size&&!plate&&p.form!=='custom'){size=p.fill?'наповнення '+nformat(p.fill)+' мл (типорозмір не вказано)':'типорозмір не вказано';review.push({...context,reason:'Уточнити типорозмір: '+formName})}

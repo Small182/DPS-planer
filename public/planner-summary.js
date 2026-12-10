@@ -60,6 +60,30 @@ const PlannerSummary=(()=>{
   const rows=[...groups.values()].sort((a,b)=>a.stage.localeCompare(b.stage)||a.name.localeCompare(b.name,'uk',{numeric:true}));
   return {rules,rows,plates:[...plateGroups.values()].sort((a,b)=>a.name.localeCompare(b.name,'uk',{numeric:true})),missing,review};
  }
+ function primaryDemand(summary){
+  const M=PlannerModel,groups=new Map();let missing=0;
+  for(const line of summary.lines)for(const i of line.items){
+   const p=i.pack;if(p.notApplicable||p.missing.length)continue;
+   const plate=p.form==='container8'||p.form==='container10',granulate=plate&&!p.packing;
+   const name=p.packName+(granulate?' · ПЕ-гранулят':''),unit=granulate?'кг':p.unit,key=JSON.stringify([name,unit]),g=groups.get(key)||{name,unit,total:0,granulate,missing:0,known:0};
+   groups.set(key,g);
+   if(!granulate){g.total+=p.total;g.known++;continue}
+   const records=new Map((i.seriesDetails||[]).map(d=>[d.index,d])),divisions=i.divisions||[];
+   for(let n=1;n<=i.count;n++){
+    if(!divisions.length){g.missing++;missing++;continue}
+    for(const div of divisions){
+     const qty=M.divisionQuantity(p.perSeries,divisions.length,div.index);
+     if(qty===0)continue;
+     const poly=(records.get(n)?.fills?.find(f=>f.operationId===div.id)?.materials||[]).filter(r=>M.isPolyethylene(r.name));
+     const grams=poly.length===1?M.polyethyleneGrams(poly[0],qty):null;
+     if(grams===null){g.missing++;missing++;continue}
+     g.total+=grams/1000;g.known++;
+    }
+   }
+  }
+  return {rows:sortedPackages(groups).map(g=>({...g,total:g.known?Number(g.total.toPrecision(15)):null})),missing};
+ }
+ function primaryDemandText(p){return p.name+' — '+(p.total===null?'не розраховано':nformat(p.total)+' '+p.unit)+(p.missing?' · '+(p.known?'часткова потреба; ':'')+'без норми: '+p.missing+' под.':'')}
  function addPackage(map,p){if(p.notApplicable||p.missing.length)return;const key=p.packName+'|'+p.units;const prior=map.get(key)||{name:p.packName,unit:p.unit,total:0};prior.total+=p.total;map.set(key,prior)}
  function sortedPackages(map){return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name,'uk',{numeric:true}))}
  function groupItems(items){const map=new Map();for(const i of items){const key=i.kind+'|'+i.ownerKey;if(!map.has(key))map.set(key,{kind:i.kind,name:i.name,route:i.route,count:0,items:[],packages:new Map(),missing:0});const g=map.get(key);g.count+=i.count;g.items.push(i);if(i.pack.missing.length)g.missing++;addPackage(g.packages,i.pack)}return [...map.values()].map(g=>({...g,packages:sortedPackages(g.packages)}))}
@@ -73,6 +97,6 @@ const PlannerSummary=(()=>{
  function countLabel(n,k){return nformat(n)+' '+(nonProduction(k)?blockWord(n):seriesWord(n))}
  function totalsLabel(t){return kinds.filter(k=>t[k]>0).map(k=>names[k]+': '+nformat(t[k])).join(' · ')||'Немає процесів'}
  function packagesLabel(p){return 'Окремі ємності: '+nformat(p.single)+' шт. · Пластини №8: '+nformat(p.plate8)+' · №10: '+nformat(p.plate10)}
- function reportLines(m,title){const out=[{text:title,kind:'title'},{text:'Підсумок: '+periodLabel(m),kind:'heading'},{text:'Маршрути: '+routeLabel(m)},{text:totalsLabel(m.totals),kind:'heading'},{text:m.mode==='overlap'?PlannerModel.term('Усі процеси, що перетинають період; повна кількість серій.'):'За плановою датою початку; кожний процес враховано один раз.'}];for(const l of m.lines){out.push({text:'Лінія '+l.line,kind:'heading'},{text:totalsLabel(l.totals)});for(const k of kinds){const groups=l.groups.filter(g=>g.kind===k);if(!groups.length)continue;out.push({text:names[k]+' — '+countLabel(l.totals[k],k),kind:'subheading'});for(const g of groups){out.push({text:g.name+' — '+countLabel(g.count,k),kind:'subheading'});for(const p of g.packages)out.push({text:packageText(p)});for(const i of g.items)out.push({text:i.timeLabel+' · '+(nonProduction(k)?i.duration:countLabel(i.count,k))+' · '+i.route},{text:packLabel(i.pack),kind:'detail'})}}}out.push({text:'Загальна потреба у первинному пакуванні',kind:'heading'});for(const p of m.packageGroups)out.push({text:packageText(p)});if(!m.packageGroups.length)out.push({text:'Немає розрахованої потреби.'});if(m.missing)out.push({text:'Не вказано налаштування: '+m.missing+' '+blockWord(m.missing)});out.push({text:PlannerModel.term('Без втрат і запасу; округлення вгору на серію.')});return out}
- return {countWord,seriesWord,blockWord,countLabel,calculate,materials,traceSummary,groupItems,packageText,productDefaults,packaging,periodLabel,routeLabel,packLabel,totalsLabel,packagesLabel,reportLines,names,kinds,nformat}
+ function reportLines(m,title){const out=[{text:title,kind:'title'},{text:'Підсумок: '+periodLabel(m),kind:'heading'},{text:'Маршрути: '+routeLabel(m)},{text:totalsLabel(m.totals),kind:'heading'},{text:m.mode==='overlap'?PlannerModel.term('Усі процеси, що перетинають період; повна кількість серій.'):'За плановою датою початку; кожний процес враховано один раз.'}];for(const l of m.lines){out.push({text:'Лінія '+l.line,kind:'heading'},{text:totalsLabel(l.totals)});for(const k of kinds){const groups=l.groups.filter(g=>g.kind===k);if(!groups.length)continue;out.push({text:names[k]+' — '+countLabel(l.totals[k],k),kind:'subheading'});for(const g of groups){out.push({text:g.name+' — '+countLabel(g.count,k),kind:'subheading'});for(const p of g.packages)out.push({text:packageText(p)});for(const i of g.items)out.push({text:i.timeLabel+' · '+(nonProduction(k)?i.duration:countLabel(i.count,k))+' · '+i.route},{text:packLabel(i.pack),kind:'detail'})}}}out.push({text:'Загальна потреба у первинному пакуванні',kind:'heading'});const demand=primaryDemand(m);for(const p of demand.rows)out.push({text:primaryDemandText(p)});if(!demand.rows.length)out.push({text:'Немає розрахованої потреби.'});if(m.missing)out.push({text:'Не вказано налаштування: '+m.missing+' '+blockWord(m.missing)});if(demand.missing)out.push({text:'Не задано норму ПЕ-грануляту: '+demand.missing+' под. Підсумок неповний.'});out.push({text:PlannerModel.term('Без втрат і запасу; округлення вгору на серію.')});return out}
+ return {countWord,seriesWord,blockWord,countLabel,calculate,materials,primaryDemand,primaryDemandText,traceSummary,groupItems,packageText,productDefaults,packaging,periodLabel,routeLabel,packLabel,totalsLabel,packagesLabel,reportLines,names,kinds,nformat}
 })();

@@ -22,7 +22,7 @@ function productionMode(v){if(v===undefined)return 'filling';if(!['filling','pac
 function vocabulary(v){if(v===undefined)return 'lz';if(v!=='lz'&&v!=='mv')fail(400,'Тип номенклатури: ЛЗ або МВ');return v}
 function sectionText(v,max,label){if(v===undefined||v===null)return '';if(typeof v!=='string'||v.trim().length>max)fail(400,label+': до '+max+' символів');return v.trim()}
 function productionName(v){if(v===undefined)return 'Асептичне виробництво';if(typeof v!=='string'||!v.trim()||v.trim().length>120)fail(400,'Назва виробництва: від 1 до 120 символів');return v.trim()}
-const registryKinds=new Set(['routeName','line','productName','productionName','planName','seriesNumber','rawName','rawManufacturer','rawLot','rawAnalysis','materialName','materialManufacturer','materialLot','materialAnalysis','operationName','customForm','packCharacteristic','batchLiters','fillMl','batchPieces','piecesPerCarton','materialUnit']);
+const registryKinds=new Set(['routeName','line','productName','productionName','planName','seriesNumber','rawName','phName','phConcentration','rawManufacturer','rawLot','rawAnalysis','materialName','materialManufacturer','materialLot','materialAnalysis','operationName','customForm','packCharacteristic','batchLiters','fillMl','batchPieces','piecesPerCarton','materialUnit']);
 const registryNumeric=new Set(['batchLiters','fillMl','batchPieces','piecesPerCarton']);
 const registryKey=(kind,v)=>registryNumeric.has(kind)?String(Number(v)):String(v).trim().normalize('NFC').toLocaleLowerCase('uk-UA');
 function registryFields(plan,fn){
@@ -31,7 +31,7 @@ function registryFields(plan,fn){
  field('productionName',plan,'productionName',true);
  for(const r of plan.routes){field('routeName',r,'name',true);field('line',r,'line',true)}
  for(const p of plan.products){field('productName',p,'name',true);pack(p)}
- for(const e of plan.events){pack(e);for(const d of e.seriesDetails||[]){field('seriesNumber',d,'number');for(const r of d.raw||[]){for(const [kind,k] of [['rawName','name'],['rawManufacturer','manufacturer'],['rawLot','lot'],['rawAnalysis','analysis']])field(kind,r,k);field('materialUnit',r,'unit',r.maxNorm!==undefined)}for(const f of d.fills||[])for(const r of f.materials||[]){for(const [kind,k] of [['materialName','name'],['materialManufacturer','manufacturer'],['materialLot','lot'],['materialAnalysis','analysis']])field(kind,r,k);field('materialUnit',r,'unit',true)}}}
+ for(const e of plan.events){pack(e);for(const d of e.seriesDetails||[]){field('seriesNumber',d,'number');for(const r of d.raw||[]){for(const [kind,k] of [['rawName','name'],['rawManufacturer','manufacturer'],['rawLot','lot'],['rawAnalysis','analysis']])field(kind,r,k);field('materialUnit',r,'unit',r.maxNorm!==undefined)}for(const r of d.ph||[]){field('phName',r,'name',true);field('phConcentration',r,'concentration')}for(const f of d.fills||[])for(const r of f.materials||[]){for(const [kind,k] of [['materialName','name'],['materialManufacturer','manufacturer'],['materialLot','lot'],['materialAnalysis','analysis']])field(kind,r,k);field('materialUnit',r,'unit',true)}}}
 }
 function registryValues(plan,planName){
  const out=new Map(),add=(kind,v)=>{v=String(v??'').trim().normalize('NFC');if(!v||v.length>2000)return;const key=registryKey(kind,v);out.set(kind+'|'+key,{kind,key,value:v})};
